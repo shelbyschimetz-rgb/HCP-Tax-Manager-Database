@@ -22,9 +22,12 @@ const detach = [H,
   [new Date(2026, 8, 5), 5, 'Closed - Canceled', 'C', 300],  // Date object, two losses
   ['8/5/2026 9:00 AM', 6, 'Closed - Canceled', 'C', 300],
   ['8/1/2026 9:00 AM', 7, 'Closed', 'D', 400],               // plain closed ignored
-  ['8/1/2026 9:00 AM', 8, 'To Be Churned', 'E', 500],        // ignored
+  ['8/1/2026 9:00 AM', 8, 'To Be Churned', 'E', 500],        // lost
+  ['7/1/2026 9:00 AM', 9, 'In Progress', 'F', 600],          // ignored
+  ['6/2/2026 9:00 AM', 10, 'To Be Churned', 'G', 700],       // saved newer -> not churned
+  ['6/3/2026 9:00 AM', 11, 'Closed - Saved', 'G', 700],
 ];
-assert.deepStrictEqual(readWith(detach), ['200:1', '300:2']);
+assert.deepStrictEqual(readWith(detach), ['200:1', '300:2', '500:1']);
 // unparsable dates -> newest-first row order fallback
 const bad = [H, ['?', 1, 'Closed - Saved', 'A', 100], ['?', 2, 'Closed - Canceled', 'A', 100]];
 assert.deepStrictEqual(readWith(bad), []);

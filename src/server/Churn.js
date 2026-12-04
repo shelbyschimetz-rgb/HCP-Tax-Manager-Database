@@ -49,7 +49,7 @@ var Churn = {
     if (cStatus < 0 || cOrg < 0) {
       throw new AppError('The churn report\'s "' + cfg.tab + '" tab needs Status and Org ID columns.', 'NOT_CONFIGURED');
     }
-    // No Sub-Status column (Tax Detach tab): lost / saved come from the Status text.
+    // No Sub-Status column (Tax Detach tab): lost / saved come from the Status text (Closed - Canceled or To Be Churned = lost).
     // Legacy Sub-Status sheets (no reliable dates) and sheets without a date column: row order is time (oldest first), as before.
     var when = function (v, r) {
       var t = v instanceof Date ? v.getTime() : Date.parse(String(v || ''));
@@ -68,7 +68,7 @@ var Churn = {
         isLost = status === 'closed' && sub === 'lost';
         isSaved = status === 'closed' && sub === 'saved';
       } else {
-        isLost = status === 'closed - canceled';
+        isLost = status === 'closed - canceled' || status === 'to be churned';
         isSaved = status === 'closed - saved';
       }
       var a = by[org] || (by[org] = { org_id: org, business_name: '', lost_cases: 0, lastLost: -Infinity, lastSaved: -Infinity });
