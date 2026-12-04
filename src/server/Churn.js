@@ -44,23 +44,40 @@ var Churn = {
     var norm = (values[0] || []).map(function (h) { return String(h).trim().toLowerCase().replace(/[_-]/g, ' ').replace(/\s+/g, ' '); });
     var col = function (names) { for (var i = 0; i < names.length; i++) { var at = norm.indexOf(names[i]); if (at >= 0) return at; } return -1; };
     var cStatus = col(['status']), cSub = col(['sub status', 'substatus']), cOrg = col(['org id', 'orgid', 'organization id']), cName = col(['account name', 'account']);
-    if (cStatus < 0 || cSub < 0 || cOrg < 0) {
-      throw new AppError('The churn report\'s "' + cfg.tab + '" tab needs Status, Sub-Status and Org ID columns.', 'NOT_CONFIGURED');
+    // Date opened lets us order cases by time (the Tax Detach tab is newest-first).
+    var cDate = col(['date time opened', 'date opened', 'created date']);
+    if (cStatus < 0 || cOrg < 0) {
+      throw new AppError('The churn report\'s "' + cfg.tab + '" tab needs Status and Org ID columns.', 'NOT_CONFIGURED');
     }
+    // No Sub-Status column (Tax Detach tab): lost / saved come from the Status text.
+    // Legacy Sub-Status sheets (no reliable dates) and sheets without a date column: row order is time (oldest first), as before.
+    var when = function (v, r) {
+      var t = v instanceof Date ? v.getTime() : Date.parse(String(v || ''));
+      return isNaN(t) ? -r : t; // unparsable: assume a newest-first sheet
+    };
     var by = {};
     for (var r = 1; r < values.length; r++) {
       var row = values[r];
       var org = String(row[cOrg] == null ? '' : row[cOrg]).trim().replace(/\.0+$/, '');
       if (!/^\d+$/.test(org)) continue;
       var status = String(row[cStatus] || '').trim().toLowerCase();
-      var sub = String(row[cSub] || '').trim().toLowerCase();
-      var a = by[org] || (by[org] = { org_id: org, business_name: '', lost_cases: 0, lastLost: -1, lastSaved: -1 });
+      var t = cSub < 0 && cDate >= 0 ? when(row[cDate], r) : r;
+      var isLost, isSaved;
+      if (cSub >= 0) {
+        var sub = String(row[cSub] || '').trim().toLowerCase();
+        isLost = status === 'closed' && sub === 'lost';
+        isSaved = status === 'closed' && sub === 'saved';
+      } else {
+        isLost = status === 'closed - canceled';
+        isSaved = status === 'closed - saved';
+      }
+      var a = by[org] || (by[org] = { org_id: org, business_name: '', lost_cases: 0, lastLost: -Infinity, lastSaved: -Infinity });
       if (cName >= 0 && row[cName]) a.business_name = String(row[cName]).trim();
-      if (status === 'closed' && sub === 'lost') { a.lost_cases++; a.lastLost = r; }
-      if (status === 'closed' && sub === 'saved') a.lastSaved = r;
+      if (isLost) { a.lost_cases++; if (t > a.lastLost) a.lastLost = t; }
+      if (isSaved && t > a.lastSaved) a.lastSaved = t;
     }
     return Object.keys(by).map(function (k) { return by[k]; })
-      .filter(function (a) { return a.lastLost >= 0 && a.lastSaved < a.lastLost; })
+      .filter(function (a) { return a.lost_cases > 0 && a.lastSaved < a.lastLost; })
       .map(function (a) { return { org_id: a.org_id, business_name: a.business_name, lost_cases: a.lost_cases }; });
   },
 
