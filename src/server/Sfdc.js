@@ -4,6 +4,8 @@
  * Source sheet (refreshed every 4h by the SFDC export) columns, by header:
  *   Account Name | Case Owner | Org ID | Case Number | Service Time (Days) |
  *   Sub-Status Notes | Created Date | Case Record Type | Date/Time Closed
+ * Optional: Date/Time Opened — the onboarding case's own date; used instead of
+ * Created Date when present.
  *
  * Every row with Case Record Type = "Tax Onboarding", a Created Date in the
  * current calendar year or later, and an Org ID we have not seen creates a Pro
@@ -19,6 +21,7 @@ var SFDC_HEADERS = {
   case_number: ['case number', 'case #', 'case'],
   service_days: ['service time (days)', 'service time days', 'service time', 'service days'],
   notes: ['sub-status notes', 'sub status notes', 'notes'],
+  opened_date: ['date time opened', 'date/time opened', 'date opened', 'opened date', 'opened'],
   created_date: ['created date', 'created'],
   record_type: ['case record type', 'record type'],
   date_closed: ['date/time closed', 'date time closed', 'date closed', 'closed'],
@@ -83,8 +86,8 @@ var Sfdc = {
     if (!values || values.length < 2) return [];
     var idx = headerIndex_(values[0], SFDC_HEADERS);
     if (idx.org_id == null) throw new AppError('SFDC source sheet has no "Org ID" column.');
-    if (idx.created_date == null) {
-      throw new AppError('SFDC source sheet has no "Created Date" column. Tax Manager needs it to skip cases from before ' + Sfdc.firstYear() + '.');
+    if (idx.created_date == null && idx.opened_date == null) {
+      throw new AppError('SFDC source sheet has no "Created Date" (or "Date/Time Opened") column. Tax Manager needs it to skip cases from before ' + Sfdc.firstYear() + '.');
     }
     var out = [];
     for (var r = 1; r < values.length; r++) {
@@ -99,7 +102,9 @@ var Sfdc = {
         case_number: get('case_number').replace(/\.0+$/, ''),
         service_days: Number(get('service_days')) || null,
         notes: get('notes'),
-        created_date: caseDate_(get('created_date')) || get('created_date'),
+        // The onboarding case's own date: "Date/Time Opened" when the feed has it, else "Created Date"
+        // (which in some reports comes from an older record, so it can be earlier than the case).
+        created_date: caseDate_(get('opened_date')) || caseDate_(get('created_date')) || get('opened_date') || get('created_date'),
         record_type: get('record_type'),
         date_closed: get('date_closed'),
       });
