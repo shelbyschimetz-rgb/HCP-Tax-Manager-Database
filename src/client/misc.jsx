@@ -1,7 +1,7 @@
 /* Home, My Tasks, Templates, Archive, Inbox. */
 import React from 'react';
 import { Icon, Avatar, Pill, SavedTick, MoreMenu, Modal, Empty, Person, confirmDialog, askText } from './ui.jsx';
-import { useStore, toggleTask, claimInbox, dismissInbox, restoreRecord, api, toast, flash, mutate } from './store.js';
+import { useStore, toggleTask, claimInbox, dismissInbox, dismissNotice, restoreRecord, api, toast, flash, mutate } from './store.js';
 import { navigate } from './router.js';
 import { openRecord } from './nav.js';
 import { dueClass, fmtDue, daysFromToday, greeting, today, sectionLabel, label, ROLE_LABELS, ANCHOR_LABELS, relTime, fmtTsShort, initialsOf, cx } from './util.js';
@@ -485,6 +485,7 @@ export function Archive() {
 
 export function Inbox() {
   const inbox = useStore((s) => s.inbox);
+  const notices = useStore((s) => s.notices);
   const pros = useStore((s) => s.pros);
   const lastSync = useStore((s) => s.config.sfdc_last_sync);
   const [claiming, setClaiming] = React.useState(null);
@@ -519,6 +520,22 @@ export function Inbox() {
           <button className="btn" onClick={showRecent}><Icon name="history" size={14} /> Recently claimed</button>
         </div>
       </div>
+      {notices.map((n) => (
+        <div key={n.notice_id} className="inbox-card">
+          <div style={{ minWidth: 0 }}>
+            <div className="biz">{n.business_name || 'Org ' + n.org_id}</div>
+            <div className="meta">
+              <span className="pill pp-WFP"><Icon name="flag" size={11} /> Pro canceled</span><span>·</span>
+              <span className="mono">Org {n.org_id}</span><span>·</span><span>{relTime(n.created_at)}</span>
+            </div>
+            <div className="muted small" style={{ marginTop: 6, maxWidth: 640 }}>{n.message}</div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button className="btn subtle sm" onClick={() => openRecord('pro', n.org_id)}>View pro</button>
+            <button className="btn sm" onClick={() => dismissNotice(n)}>Got it</button>
+          </div>
+        </div>
+      ))}
       {inbox.length === 0 && (
         <div className="tm-empty-card"><Empty icon="inbox" title="Inbox zero">No unclaimed onboarding cases. New Salesforce cases appear here after the next sync.</Empty></div>
       )}

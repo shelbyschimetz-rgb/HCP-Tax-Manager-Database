@@ -892,7 +892,8 @@ test('task fresh start: open advisor tasks from before this week move to TasksAr
 test('churn: Closed/Lost archives the pro and its open returns, keeps Complete ones, respects later Saves, acts once', () => {
   const gas = fresh();
   const mk = (org, name) => gas.call('createPro', { fields: { org_id: org, business_name: name } });
-  mk('504380', 'Sanchez Electric'); mk('423392', 'Flaming Ice'); mk('322284', 'Cedar Creek'); mk('777022', 'Open Case Co');
+  gas.call('createPro', { fields: { org_id: '504380', business_name: 'Sanchez Electric', assigned_advisor_email: ADV_A } });
+  mk('423392', 'Flaming Ice'); mk('322284', 'Cedar Creek'); mk('777022', 'Open Case Co');
   const open = gas.call('createProject', { fields: { org_id: '504380', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
   const done = gas.call('createProject', { fields: { org_id: '504380', filing_type: 'F1040_SCHC', tax_year: 2024, pipeline_status: 'COMPLETE', efile_date: '2025-04-01' } }).project;
   const header = ['Cancellation Notes', 'Resolution Date/Time', 'Case Owner', 'Status', 'Sub-Status', 'Account Name', 'Org ID'];
@@ -925,6 +926,18 @@ test('churn: Closed/Lost archives the pro and its open returns, keeps Complete o
   assert.ok(!by('777022').archived, 'open case');
   assert.ok(boot.projects.find(p => p.project_id === open.project_id).archived);
   assert.ok(!boot.projects.find(p => p.project_id === done.project_id).archived, 'complete return kept');
+  // the advisor and the admin each get an Inbox notice for the archived pro, once
+  const notice = (who) => gas.call('bootstrap', {}, who).notices;
+  assert.ok(notice(ADV_A).some(n => n.org_id === '504380'));
+  assert.ok(notice(ADMIN).some(n => n.org_id === '504380' && n.kind === 'CHURN'));
+  assert.ok(!notice(ADV_B).some(n => n.org_id === '504380'), 'other advisors get nothing');
+  assert.ok(r.advisors_notified >= 3, 'advisor + admin for each archived pro');
+  const nid = notice(ADV_A).find(n => n.org_id === '504380').notice_id;
+  gas.call('dismissNotice', { id: nid }, ADV_B);
+  assert.ok(notice(ADV_A).some(n => n.notice_id === nid), 'only the recipient can dismiss');
+  gas.call('dismissNotice', { id: nid }, ADV_A);
+  assert.ok(!notice(ADV_A).some(n => n.notice_id === nid));
+  assert.ok(notice(ADMIN).some(n => n.org_id === '504380'), 'the admin copy is separate');
   // a manual restore sticks: the same loss doesn't act again
   gas.call('restorePro', { org_id: '504380' });
   assert.equal(gas.ctx.churnTrigger().pros_archived, 0);

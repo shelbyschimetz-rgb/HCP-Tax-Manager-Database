@@ -19,6 +19,7 @@ let state = {
   projects: [],
   myTasks: [],
   inbox: [],
+  notices: [],
   reviews: [],
   timer: null,
   game: null,
@@ -63,6 +64,7 @@ export function applyBoot(data) {
     projects: data.projects || [],
     myTasks: data.myTasks || [],
     inbox: data.inbox || [],
+    notices: data.notices || [],
     reviews: data.reviews || [],
     timer: data.timer || null,
     config: data.config || {},
@@ -743,6 +745,17 @@ export function dismissInbox(item) {
       const prev = state.inbox;
       setState({ inbox: prev.filter((q) => q.sfdc_opportunity_id !== item.sfdc_opportunity_id) });
       return () => setState({ inbox: prev });
+    },
+  }).catch(() => {});
+}
+
+export function dismissNotice(item) {
+  return mutate({
+    label: 'notice', what: item.business_name, action: 'dismissNotice', payload: { id: item.notice_id },
+    optimistic: () => {
+      const prev = state.notices;
+      setState({ notices: prev.filter((n) => n.notice_id !== item.notice_id) });
+      return () => setState({ notices: prev });
     },
   }).catch(() => {});
 }

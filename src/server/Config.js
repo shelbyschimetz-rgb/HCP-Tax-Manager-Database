@@ -113,6 +113,11 @@ var SCHEMA = {
     cols: ['org_id', 'business_name', 'lost_cases', 'action', 'projects_archived', 'processed_at', 'note'],
     types: { lost_cases: 'n', projects_archived: 'n' },
   },
+  Notices: {
+    key: 'notice_id',
+    cols: ['notice_id', 'recipient_email', 'kind', 'org_id', 'business_name', 'message', 'created_at', 'dismissed_at'],
+    types: {},
+  },
   TaskTemplates: {
     key: 'template_id',
     cols: [

@@ -105,6 +105,7 @@ var API_ACTIONS = {
   /* ---- inbox + intake ---- */
   claimInbox: M(function (p) { return Sfdc.claim(p.id); }),
   dismissInbox: M(function (p) { return Sfdc.dismiss(p.id); }),
+  dismissNotice: M(function (p) { return Notices.dismiss(p.id); }),
   uploadWorkbook: M(function (p) { return Intake.upload(p.org_id, p.filename, p.base64, p.entity_tab); }),
   reextractWorkbook: R(function (p) {
     var pro = Db.get('Pros', p.org_id);
@@ -222,6 +223,7 @@ var Boot = {
       projects: projects,
       myTasks: myTasks,
       inbox: Sfdc.inbox(),
+      notices: Notices.forMe(me.email),
       reviews: PeerReviews.open(),
       timer: timer,
       config: {
