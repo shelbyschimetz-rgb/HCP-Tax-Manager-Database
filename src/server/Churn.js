@@ -119,7 +119,7 @@ var Churn = {
     Db.clearCache();
     var p = Churn.plan();
     var t0 = Date.now();
-    var done = { pros_archived: 0, returns_archived: 0, logged: 0, deferred: 0, archived: [] };
+    var done = { pros_archived: 0, returns_archived: 0, logged: 0, deferred: 0, notified: 0, no_advisor: 0, archived: [] };
     var CHUNK = 10;
     for (var i = 0; i < p.actions.length; i += CHUNK) {
       if (Date.now() - t0 > 240000) { done.deferred += p.actions.length - i; break; }
@@ -136,6 +136,18 @@ var Churn = {
             done.pros_archived++;
             done.returns_archived += archivedReturns;
             done.archived.push({ org_id: a.org_id, business_name: a.business_name, returns: archivedReturns });
+            // Tell the pro's advisor and every active admin in their Inbox (once per person per lost case),
+            // so an admin can reassign the pro (e.g. to a bookkeeping advisor).
+            var to = [];
+            if (pro.assigned_advisor_email) to.push(String(pro.assigned_advisor_email).toLowerCase());
+            else done.no_advisor++;
+            Identity.roster().forEach(function (m) {
+              if (m.active && Identity.hasRole(m, ['EXEC', 'ADMIN']) && to.indexOf(m.email) < 0) to.push(m.email);
+            });
+            var msg = 'This pro canceled Tax and was archived' + (archivedReturns ? ', along with ' + archivedReturns + ' open return' + (archivedReturns === 1 ? '' : 's') : '') + '. Completed returns were kept.';
+            to.forEach(function (email) {
+              if (Notices.add({ notice_id: 'CHURN-' + a.org_id + '-' + a.lost_cases + '-' + email, recipient_email: email, kind: 'CHURN', org_id: a.org_id, business_name: a.business_name, message: msg })) done.notified++;
+            });
           } else if (action === 'ARCHIVE') {
             action = 'ALREADY_ARCHIVED';
           }
@@ -151,7 +163,7 @@ var Churn = {
     var result = {
       at: nowIso_(), churned_in_report: p.churned_in_report, pros_archived: done.pros_archived,
       returns_archived: done.returns_archived, complete_returns_kept: p.complete_returns_kept,
-      not_in_tax_manager: p.not_in_tax_manager, deferred: done.deferred, archived: done.archived.slice(0, 200),
+      not_in_tax_manager: p.not_in_tax_manager, deferred: done.deferred, advisors_notified: done.notified, no_advisor: done.no_advisor, archived: done.archived.slice(0, 200),
     };
     setProp_(PROP.LAST_CHURN, JSON.stringify({
       at: result.at, pros_archived: result.pros_archived, returns_archived: result.returns_archived,
