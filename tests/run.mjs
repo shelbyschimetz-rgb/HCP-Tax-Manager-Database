@@ -627,6 +627,24 @@ test('SFDC sync only takes cases created this calendar year or later', () => {
   assert.ok(!boot.pros.find(p => p.org_id === '801'));
 });
 
+test('SFDC sync uses Date/Time Opened as the case date when the feed has it', () => {
+  const gas = fresh();
+  const header = ['Account Name', 'Case Owner', 'Org ID', 'Case Number', 'Service Time (Days)', 'Sub-Status Notes', 'CREATED_DATE', 'Case Record Type', 'Date/Time Closed', 'DATE_TIME_OPENED'];
+  const id = gas.addSpreadsheet('SFDC feed', [{ name: 'Report', data: [header,
+    ['Opened Co', 'Cherrie Groves', '811', 'C811', 1, '', `7/4/${YR} 10:12 AM`, 'Tax Onboarding', '', `11/30/${YR} 3:15 PM`],
+    ['Old Created Co', 'Cherrie Groves', '812', 'C812', 1, '', `3/1/${YR - 1} 9:00 AM`, 'Tax Onboarding', '', `1/5/${YR} 9:00 AM`],
+    ['Blank Opened Co', 'Cherrie Groves', '813', 'C813', 1, '', `2/2/${YR} 9:00 AM`, 'Tax Onboarding', '', ''],
+  ] }]);
+  gas.call('saveSettings', { settings: { sfdc_sheet_id: id } });
+  const s = gas.call('runSfdcSync', {});
+  assert.equal(s.created, 3, 'a case opened this year is not skipped for an older created date');
+  const inbox = gas.call('bootstrap', {}).inbox;
+  const d = (o) => inbox.find(q => q.org_id === o).created_date;
+  assert.equal(d('811'), YR + '-11-30');
+  assert.equal(d('812'), YR + '-01-05');
+  assert.equal(d('813'), YR + '-02-02', 'falls back to Created Date when Opened is blank');
+});
+
 test('SFDC sync refuses a sheet without a Created Date column', () => {
   const gas = fresh();
   const id = gas.addSpreadsheet('SFDC feed', [{ name: 'Report', data: [['Account Name', 'Org ID', 'Case Record Type'], ['X', '1', 'Tax Onboarding']] }]);
