@@ -133,6 +133,17 @@ export function toCSV(rows, columns) {
   return head + '\n' + body;
 }
 
+/** CSV of a churn Preview: org id, business name, action and return counts only (no contact details). */
+export function churnPlanCSV(plan) {
+  return toCSV(plan.actions || [], [
+    { label: 'Org ID', key: 'org_id' },
+    { label: 'Business', key: 'business_name' },
+    { label: 'Action', key: 'action' },
+    { label: 'Open returns to archive', value: (a) => (a.projects || []).length },
+    { label: 'Complete returns kept', value: (a) => a.kept_complete || 0 },
+  ]);
+}
+
 export function downloadCSV(filename, csv) {
   const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

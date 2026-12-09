@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { applyListOps } from '../src/client/listops.js';
 import { parse, format } from '../src/client/router.js';
 import * as store from '../src/client/store.js';
+import { churnPlanCSV } from '../src/client/util.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -32,6 +33,18 @@ test('filter contains / equals / not / empty / not_empty', () => {
   assert.deepEqual(f([{ col: 'state', op: 'empty' }]), ['4']);
   assert.deepEqual(f([{ col: 'at_risk', op: 'equals', val: 'yes' }]), ['1']);
   assert.deepEqual(f([{ col: 'state', op: 'not_empty' }, { col: 'state', op: 'equals', val: 'CO' }]).sort(), ['2', '3']);
+});
+
+test('churn preview CSV has only org, business, action and counts, and defuses formulas', () => {
+  const csv = churnPlanCSV({ actions: [
+    { org_id: '504380', business_name: 'Sanchez, Electric', action: 'ARCHIVE', projects: ['P1', 'P2'], kept_complete: 1 },
+    { org_id: '9', business_name: '=HYPERLINK("x")', action: 'ALREADY_ARCHIVED' },
+  ] });
+  const lines = csv.split('\n');
+  assert.equal(lines[0], 'Org ID,Business,Action,Open returns to archive,Complete returns kept');
+  assert.equal(lines[1], '504380,"Sanchez, Electric",ARCHIVE,2,1');
+  assert.ok(lines[2].startsWith("9,\"'=HYPERLINK"), lines[2]);
+  assert.equal(churnPlanCSV({ actions: [] }).split('\n').length, 2);
 });
 
 test('sort is case-insensitive, numeric-aware, empties last, asc/desc', () => {

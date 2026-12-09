@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, Person, Pill } from './ui.jsx';
 import { useStore, api, mutate, toast, refreshAll, setState } from './store.js';
 import { openRecord } from './nav.js';
-import { label, toCSV, downloadCSV, fmtTsShort, fmtMinutes, relTime, today } from './util.js';
+import { label, toCSV, downloadCSV, churnPlanCSV, fmtTsShort, fmtMinutes, relTime, today } from './util.js';
 import { PeerReviewReport } from './review.jsx';
 import { PipelineReport, CycleReport } from './report-views.jsx';
 
@@ -390,6 +390,7 @@ function ChurnCard({ s, f, set, onSaved }) {
           {plan.actions.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.actions.map((a) => <div key={a.org_id}><span className="mono">{a.org_id}</span> {a.business_name}{a.projects.length ? ' · ' + a.projects.length + ' return' + (a.projects.length === 1 ? '' : 's') : ''}</div>)}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn danger" disabled={!!busy} onClick={run}>{busy === 'run' ? 'Archiving…' : plan.to_archive ? 'Archive ' + plan.to_archive + ' now and turn on daily' : 'Turn on daily check'}</button>
+            <button className="btn" disabled={!plan.actions.length} onClick={() => downloadCSV('churn-preview-' + today() + '.csv', churnPlanCSV(plan))}><Icon name="download" size={12} /> Download CSV</button>
             <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
           </div>
         </div>
