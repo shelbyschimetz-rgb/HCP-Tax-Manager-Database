@@ -105,6 +105,8 @@ var API_ACTIONS = {
   /* ---- inbox + intake ---- */
   claimInbox: M(function (p) { return Sfdc.claim(p.id); }),
   dismissInbox: M(function (p) { return Sfdc.dismiss(p.id); }),
+  confirmCancellation: M(function (p, me) { return Churn.confirm(p.id, me); }),
+  keepPro: M(function (p, me) { return Churn.keep(p.id, me); }),
   dismissNotice: M(function (p) { return Notices.dismiss(p.id); }),
   uploadWorkbook: M(function (p) { return Intake.upload(p.org_id, p.filename, p.base64, p.entity_tab); }),
   reextractWorkbook: R(function (p) {
@@ -130,7 +132,7 @@ var API_ACTIONS = {
   sfdcCleanup: ADMIN_M(function () { return Sfdc.cleanupOld(); }),
   taskCleanupPreview: ADMIN_R(function (p) { var r = TaskCleanup.plan(p.scope); delete r.ids; return r; }),
   taskCleanup: ADMIN_M(function (p) { return TaskCleanup.run(p.scope); }),
-  churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ARCHIVE'; }).slice(0, 300); return r; }),
+  churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
   runExport: ADMIN_R(function () { Setup.installTriggers(); return Exports.run(); }),
@@ -224,6 +226,7 @@ var Boot = {
       myTasks: myTasks,
       inbox: Sfdc.inbox(),
       notices: Notices.forMe(me.email),
+      cancel_reviews: Churn.pendingFor(me),
       reviews: PeerReviews.open(),
       timer: timer,
       config: {
@@ -348,7 +351,7 @@ var Boot = {
       churn: (function () {
         var c = Churn.config();
         var last = getProp_(PROP.LAST_CHURN);
-        return { sheet_id: c.sheet_id, tab: c.tab, enabled: c.enabled, last: last ? JSON.parse(last) : null };
+        return { sheet_id: c.sheet_id, tab: c.tab, enabled: c.enabled, tbc: c.tbc, last: last ? JSON.parse(last) : null };
       })(),
       url: Boot.url(),
     };
@@ -401,6 +404,7 @@ var Boot = {
       else if (!/^xoxb-/.test(tok)) throw new AppError('That isn\'t a Slack bot token. It starts with xoxb-.', 'VALIDATION');
       else { setProp_(PROP.SLACK_TOKEN, tok); setProp_(PROP.SLACK_IDS, '{}'); }
     }
+    if ('churn_tbc' in s) setProp_(PROP.CHURN_TBC, s.churn_tbc ? 'true' : 'false');
     if ('churn_enabled' in s) setProp_(PROP.CHURN_ENABLED, s.churn_enabled ? 'true' : 'false');
     if ('email_domain' in s) setProp_(PROP.EMAIL_DOMAIN, String(s.email_domain || '').replace(/^@/, '').trim());
     if ('timer_max_hours' in s) {

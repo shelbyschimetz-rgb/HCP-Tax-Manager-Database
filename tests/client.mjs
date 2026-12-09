@@ -37,12 +37,12 @@ test('filter contains / equals / not / empty / not_empty', () => {
 
 test('churn preview CSV has only org, business, action and counts, and defuses formulas', () => {
   const csv = churnPlanCSV({ actions: [
-    { org_id: '504380', business_name: 'Sanchez, Electric', action: 'ARCHIVE', projects: ['P1', 'P2'], kept_complete: 1 },
-    { org_id: '9', business_name: '=HYPERLINK("x")', action: 'ALREADY_ARCHIVED' },
+    { kind: 'CONFIRM', org_id: '504380', business_name: 'Sanchez, Electric', action: 'ASK', projects: ['P1', 'P2'], kept_complete: 1 },
+    { kind: 'TBC', org_id: '9', business_name: '=HYPERLINK("x")', action: 'NOTIFY' },
   ] });
   const lines = csv.split('\n');
-  assert.equal(lines[0], 'Org ID,Business,Action,Open returns to archive,Complete returns kept');
-  assert.equal(lines[1], '504380,"Sanchez, Electric",ARCHIVE,2,1');
+  assert.equal(lines[0], 'Org ID,Business,Type,Action,Open returns,Complete returns kept');
+  assert.equal(lines[1], '504380,"Sanchez, Electric",Canceled (needs confirmation),ASK,2,1');
   assert.ok(lines[2].startsWith("9,\"'=HYPERLINK"), lines[2]);
   assert.equal(churnPlanCSV({ actions: [] }).split('\n').length, 2);
 });

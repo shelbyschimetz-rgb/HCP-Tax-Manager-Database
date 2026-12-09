@@ -35,6 +35,7 @@ var PROP = {
   CHURN_SHEET_ID: 'CHURN_SHEET_ID',
   CHURN_TAB: 'CHURN_TAB',
   CHURN_ENABLED: 'CHURN_ENABLED',
+  CHURN_TBC: 'CHURN_TBC',
   LAST_CHURN: 'LAST_CHURN',
 };
 
@@ -112,6 +113,11 @@ var SCHEMA = {
     key: 'org_id',
     cols: ['org_id', 'business_name', 'lost_cases', 'action', 'projects_archived', 'processed_at', 'note'],
     types: { lost_cases: 'n', projects_archived: 'n' },
+  },
+  CancelReviews: {
+    key: 'review_id',
+    cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note'],
+    types: { lost_cases: 'n' },
   },
   Notices: {
     key: 'notice_id',
