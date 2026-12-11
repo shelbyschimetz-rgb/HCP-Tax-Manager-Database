@@ -57,7 +57,7 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
   const hasChecklist = task.checklist && task.checklist.length > 0;
   const done = task.status === 'DONE';
   const blockers = String(task.blocked_by || '').split(',').filter(Boolean);
-  const openBlockers = blockers.filter((id) => { const b = all.find((t) => t.task_id === id); return !b || b.status !== 'DONE'; });
+  const openBlockers = blockers.filter((id) => { const b = all.find((t) => t.task_id === id); return !b || (b.status !== 'DONE' && b.status !== 'SKIPPED'); });
   const pending = String(task.task_id).startsWith('tmp-');
 
   return (
