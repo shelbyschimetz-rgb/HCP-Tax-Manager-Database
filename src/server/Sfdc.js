@@ -16,7 +16,7 @@
 
 var SFDC_HEADERS = {
   business_name: ['account name', 'account'],
-  case_owner: ['case owner', 'owner'],
+  case_owner: ['case owner', 'case owner full name', 'case owner name', 'owner'],
   org_id: ['org id', 'orgid', 'organization id'],
   case_number: ['case number', 'case #', 'case'],
   service_days: ['service time (days)', 'service time days', 'service time', 'service days'],
