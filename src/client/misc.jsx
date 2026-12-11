@@ -1,7 +1,7 @@
 /* Home, My Tasks, Templates, Archive, Inbox. */
 import React from 'react';
 import { Icon, Avatar, Pill, SavedTick, MoreMenu, Modal, Empty, Person, confirmDialog, askText } from './ui.jsx';
-import { useStore, toggleTask, claimInbox, dismissInbox, dismissNotice, restoreRecord, api, toast, flash, mutate } from './store.js';
+import { useStore, toggleTask, claimInbox, dismissInbox, dismissNotice, confirmCancellation, keepPro, restoreRecord, refreshAll, api, toast, flash, mutate } from './store.js';
 import { navigate } from './router.js';
 import { openRecord } from './nav.js';
 import { dueClass, fmtDue, daysFromToday, greeting, today, sectionLabel, label, ROLE_LABELS, ANCHOR_LABELS, relTime, fmtTsShort, initialsOf, cx } from './util.js';
@@ -486,6 +486,8 @@ export function Archive() {
 export function Inbox() {
   const inbox = useStore((s) => s.inbox);
   const notices = useStore((s) => s.notices);
+  const cancelReviews = useStore((s) => s.cancelReviews);
+  const projects = useStore((s) => s.projects);
   const pros = useStore((s) => s.pros);
   const lastSync = useStore((s) => s.config.sfdc_last_sync);
   const [claiming, setClaiming] = React.useState(null);
@@ -520,23 +522,75 @@ export function Inbox() {
           <button className="btn" onClick={showRecent}><Icon name="history" size={14} /> Recently claimed</button>
         </div>
       </div>
-      {notices.map((n) => (
-        <div key={n.notice_id} className="inbox-card">
-          <div style={{ minWidth: 0 }}>
-            <div className="biz">{n.business_name || 'Org ' + n.org_id}</div>
-            <div className="meta">
-              <span className="pill pp-WFP"><Icon name="flag" size={11} /> Pro canceled</span><span>·</span>
-              <span className="mono">Org {n.org_id}</span><span>·</span><span>{relTime(n.created_at)}</span>
+      {cancelReviews.map((r) => {
+        const openReturns = projects.filter((p) => p.org_id === r.org_id && !p.archived && p.pipeline_status !== 'COMPLETE').length;
+        const days = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000);
+        const pro = pros.find((p) => p.org_id === r.org_id);
+        async function confirm() {
+          const ok = await confirmDialog('Archive ' + r.business_name + '?', {
+            message: 'This archives the pro and ' + openReturns + ' open return' + (openReturns === 1 ? '' : 's') + '. Completed returns stay. You can restore the pro and returns from the Archive page at any time.',
+            ok: 'Confirm cancellation and archive', danger: true,
+          });
+          if (!ok) return;
+          try { await confirmCancellation(r); toast('success', r.business_name + ' archived.'); } catch (e) { refreshAll(); }
+        }
+        async function keep() {
+          if (await confirmDialog('Keep ' + r.business_name + ' active?', { message: 'Nothing is archived. This stays dismissed until Salesforce shows a new canceled case.', ok: 'Not canceled, keep' })) keepPro(r);
+        }
+        return (
+          <div key={r.review_id} className="inbox-card" style={{ borderLeft: '4px solid var(--error-dark, #B91C1C)' }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="biz">{r.business_name || 'Org ' + r.org_id}</div>
+              <div className="meta">
+                <span className="pill pp-WFP"><Icon name="flag" size={11} /> Canceled in Salesforce: needs your confirmation</span>
+                <span>·</span><span className="mono">Org {r.org_id}</span>
+                {pro && pro.assigned_advisor_email && <><span>·</span><span className="muted small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Advisor: <Person email={pro.assigned_advisor_email} /></span></>}
+                <span>·</span><span>{relTime(r.created_at)}</span>
+                {days >= 3 && <span className="pill pp-WFP" title="This has been waiting for a decision"><Icon name="clock" size={11} /> Waiting {days} days</span>}
+              </div>
+              <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
+                The Salesforce case for this pro is <strong>closed as canceled</strong>. Before you confirm:
+                <ol style={{ margin: '4px 0 6px 18px', padding: 0 }}>
+                  <li>Check the case in Salesforce is really closed as canceled.</li>
+                  <li>Look at what is in motion for this pro ({openReturns} open return{openReturns === 1 ? '' : 's'}, plus tasks and notes) with <strong>View pro</strong>.</li>
+                  <li>Reach out to the pro if that would help.</li>
+                  <li>Flag any issues before archiving.</li>
+                </ol>
+                <strong>Confirming archives the pro and their {openReturns} open return{openReturns === 1 ? '' : 's'}.</strong> Completed returns stay as history. It can always be restored from the Archive page.
+              </div>
             </div>
-            <div className="muted small" style={{ marginTop: 6, maxWidth: 640 }}>{n.message}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+              <button className="btn danger" onClick={confirm}><Icon name="archive" size={14} /> Confirm: archive this pro</button>
+              <span style={{ display: 'flex', gap: 6 }}>
+                <button className="btn subtle sm" onClick={() => openRecord('pro', r.org_id)}>View pro</button>
+                <button className="btn sm" onClick={keep}>Not canceled, keep</button>
+              </span>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button className="btn subtle sm" onClick={() => openRecord('pro', n.org_id)}>View pro</button>
-            <button className="btn sm" onClick={() => dismissNotice(n)}>Got it</button>
+        );
+      })}
+      {notices.map((n) => {
+        const style = n.kind === 'RETENTION_OPEN' ? { cls: 'lc-ONBOARDING_SCHEDULED', text: 'Active retention case' }
+          : n.kind === 'TBC' ? { cls: 'lc-CLOSED_WON', text: 'To Be Churned' }
+          : { cls: 'pp-WFP', text: 'Pro canceled' };
+        return (
+          <div key={n.notice_id} className="inbox-card">
+            <div style={{ minWidth: 0 }}>
+              <div className="biz">{n.business_name || 'Org ' + n.org_id}</div>
+              <div className="meta">
+                <span className={'pill ' + style.cls}><Icon name="flag" size={11} /> {style.text}</span><span>·</span>
+                <span className="mono">Org {n.org_id}</span><span>·</span><span>{relTime(n.created_at)}</span>
+              </div>
+              <div className="muted small" style={{ marginTop: 6, maxWidth: 640 }}>{n.message}</div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button className="btn subtle sm" onClick={() => openRecord('pro', n.org_id)}>View pro</button>
+              <button className="btn sm" onClick={() => dismissNotice(n)}>Got it</button>
+            </div>
           </div>
-        </div>
-      ))}
-      {inbox.length === 0 && (
+        );
+      })}
+      {inbox.length === 0 && !notices.length && !cancelReviews.length && (
         <div className="tm-empty-card"><Empty icon="inbox" title="Inbox zero">No unclaimed onboarding cases. New Salesforce cases appear here after the next sync.</Empty></div>
       )}
       {inbox.map((o) => {

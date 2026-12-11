@@ -31,6 +31,7 @@ const BUILTIN_STARRED = [
 export function useCounts() {
   const inbox = useStore((s) => s.inbox);
   const notices = useStore((s) => s.notices);
+  const cancelReviews = useStore((s) => s.cancelReviews);
   const myTasks = useStore((s) => s.myTasks);
   const pros = useStore((s) => s.pros);
   const projects = useStore((s) => s.projects);
@@ -39,11 +40,11 @@ export function useCounts() {
   return React.useMemo(() => ({
     // waiting for any reviewer, plus reviews that need something from me
     reviews: reviews.filter((r) => r.status === 'SUBMITTED' || (r.status === 'REWORK' && r.submitted_by === me) || (r.status === 'IN_REVIEW' && r.reviewer_email === me)).length,
-    inbox: inbox.length + notices.length,
+    inbox: inbox.length + notices.length + cancelReviews.length,
     myTasks: myTasks.filter((t) => t.status !== 'DONE').length,
     pros: pros.filter((p) => !p.archived).length,
     projects: projects.filter((p) => !p.archived && p.pipeline_status !== 'COMPLETE').length,
-  }), [inbox, notices, myTasks, pros, projects, reviews, me]);
+  }), [inbox, notices, cancelReviews, myTasks, pros, projects, reviews, me]);
 }
 
 function go(view, extra) { navigate({ view, ...(extra || {}) }); }

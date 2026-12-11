@@ -133,13 +133,15 @@ export function toCSV(rows, columns) {
   return head + '\n' + body;
 }
 
-/** CSV of a churn Preview: org id, business name, action and return counts only (no contact details). */
+/** CSV of a churn Preview: org id, business name, kind, action and return counts only (no contact details). */
+const CHURN_KIND = { CONFIRM: 'Canceled (needs confirmation)', RETENTION: 'Active retention case', TBC: 'To Be Churned' };
 export function churnPlanCSV(plan) {
   return toCSV(plan.actions || [], [
     { label: 'Org ID', key: 'org_id' },
     { label: 'Business', key: 'business_name' },
+    { label: 'Type', value: (a) => CHURN_KIND[a.kind] || a.kind },
     { label: 'Action', key: 'action' },
-    { label: 'Open returns to archive', value: (a) => (a.projects || []).length },
+    { label: 'Open returns', value: (a) => (a.projects || []).length },
     { label: 'Complete returns kept', value: (a) => a.kept_complete || 0 },
   ]);
 }

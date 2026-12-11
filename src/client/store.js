@@ -20,6 +20,7 @@ let state = {
   myTasks: [],
   inbox: [],
   notices: [],
+  cancelReviews: [],
   reviews: [],
   timer: null,
   game: null,
@@ -65,6 +66,7 @@ export function applyBoot(data) {
     myTasks: data.myTasks || [],
     inbox: data.inbox || [],
     notices: data.notices || [],
+    cancelReviews: data.cancel_reviews || [],
     reviews: data.reviews || [],
     timer: data.timer || null,
     config: data.config || {},
@@ -745,6 +747,26 @@ export function dismissInbox(item) {
       const prev = state.inbox;
       setState({ inbox: prev.filter((q) => q.sfdc_opportunity_id !== item.sfdc_opportunity_id) });
       return () => setState({ inbox: prev });
+    },
+  }).catch(() => {});
+}
+
+/* Cancellation cards: the pro's advisor (or an admin) confirms, which archives the pro, or keeps the pro. */
+export async function confirmCancellation(item) {
+  const res = await mutate({ label: 'cancellation', what: item.business_name, action: 'confirmCancellation', payload: { id: item.review_id } });
+  setState((s) => ({ cancelReviews: s.cancelReviews.filter((r) => r.review_id !== item.review_id) }));
+  mergePro(res.pro);
+  (res.projects || []).forEach(mergeProject);
+  return res;
+}
+
+export function keepPro(item) {
+  return mutate({
+    label: 'cancellation', what: item.business_name, action: 'keepPro', payload: { id: item.review_id },
+    optimistic: () => {
+      const prev = state.cancelReviews;
+      setState({ cancelReviews: prev.filter((r) => r.review_id !== item.review_id) });
+      return () => setState({ cancelReviews: prev });
     },
   }).catch(() => {});
 }

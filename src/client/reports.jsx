@@ -348,6 +348,7 @@ function ChurnCard({ s, f, set, onSaved }) {
   const [plan, setPlan] = React.useState(null);
   const [result, setResult] = React.useState(null);
   const [busy, setBusy] = React.useState('');
+  const pending = useStore((st) => st.cancelReviews);
   const c = s.churn || {};
   async function preview() {
     setBusy('preview'); setResult(null);
@@ -372,30 +373,51 @@ function ChurnCard({ s, f, set, onSaved }) {
     try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { churn_enabled: false } } })); toast('success', 'Daily churn check turned off'); } catch (e) { /* toast */ }
     setBusy('');
   }
+  async function setTbc(on) {
+    try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { churn_tbc: on } } })); } catch (e) { /* toast */ }
+  }
+  const KIND = { CONFIRM: 'Canceled', RETENTION: 'Active retention', TBC: 'To Be Churned' };
+  const sendable = plan ? plan.to_ask + plan.retention_notices + plan.tbc_notices + plan.to_withdraw : 0;
+  const waiting = (pending || []).map((r) => ({ ...r, days: Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000) }));
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Churned pros</h3>
-      <p className="muted small">Every morning (~5am), pros whose latest case in the retention report is <strong>Closed / Lost</strong> are archived, along with their returns. Complete returns stay as history. A later <strong>Closed / Saved</strong> row means the pro was saved, and they're left alone. Each lost case acts once, so restoring a pro by hand sticks.</p>
+      <p className="muted small">Every morning (~5am) the check reads the retention report. <strong>Nothing is archived automatically.</strong> A pro whose latest case is <strong>Closed - Canceled</strong> (and not saved since) gets a <em>Confirm cancellation</em> card in the Inbox of their advisor and every admin; confirming archives the pro and their open returns, and "Not canceled, keep" dismisses it. Pros with an active retention case (New / In Progress) and pros marked To Be Churned get an information-only notice with no confirm button. Each cancellation is raised once, so a decision sticks until a new canceled case appears.</p>
       <div className="wiz-field"><label className="lbl">Retention report link</label><input className="tm-input" value={f.churn_sheet_id || ''} onChange={set('churn_sheet_id')} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" />
         <span className="hint">Tab: {c.tab || 'Tax'}. Paste a link with #gid to pick a different tab.</span></div>
+      <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 10px' }}>
+        <input type="checkbox" checked={c.tbc !== false} onChange={(e) => setTbc(e.target.checked)} /> Send an information notice for pros marked <strong>To Be Churned</strong>
+      </label>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className={'pill ' + (c.enabled ? 'pp-COMPLETE' : '')}>{c.enabled ? 'On: runs daily' : 'Off'}</span>
         <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Checking…' : 'Preview'}</button>
         {c.enabled && <button className="btn subtle" disabled={!!busy} onClick={turnOff}>Turn off</button>}
-        {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.pros_archived} pros, {c.last.returns_archived} returns archived</span>}
+        {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.asked || 0} confirmation cards, {(c.last.retention_notices || 0) + (c.last.tbc_notices || 0)} notices</span>}
       </div>
       {plan && (
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
-          <div><strong>{plan.to_archive}</strong> pros to archive, with <strong>{plan.returns_to_archive}</strong> open returns. {plan.complete_returns_kept} complete returns stay. {plan.not_in_tax_manager} churned pros aren't in Tax Manager.</div>
-          {plan.actions.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.actions.map((a) => <div key={a.org_id}><span className="mono">{a.org_id}</span> {a.business_name}{a.projects.length ? ' · ' + a.projects.length + ' return' + (a.projects.length === 1 ? '' : 's') : ''}</div>)}</div>}
+          <div>
+            <strong>{plan.to_ask}</strong> canceled pros would be sent to their advisors to confirm ({plan.returns_to_archive} open returns would be archived if all are confirmed; {plan.complete_returns_kept} complete returns stay).{' '}
+            <strong>{plan.retention_notices}</strong> active retention notices{plan.tbc_enabled ? <>, <strong>{plan.tbc_notices}</strong> To Be Churned notices</> : ', To Be Churned notices are off'}.
+            {plan.to_withdraw ? <> {plan.to_withdraw} waiting cards would be withdrawn.</> : null} {plan.already_raised} already raised. {plan.not_in_tax_manager} canceled pros aren't in Tax Manager. <strong>Nothing is archived by this.</strong>
+          </div>
+          {plan.actions.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.actions.map((a) => <div key={a.kind + a.action + a.org_id}><span className="mono">{a.org_id}</span> {a.business_name} · {KIND[a.kind] || a.kind}{a.action === 'WITHDRAW' ? ' (withdraw)' : ''}{a.projects && a.projects.length ? ' · ' + a.projects.length + ' return' + (a.projects.length === 1 ? '' : 's') : ''}</div>)}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn danger" disabled={!!busy} onClick={run}>{busy === 'run' ? 'Archiving…' : plan.to_archive ? 'Archive ' + plan.to_archive + ' now and turn on daily' : 'Turn on daily check'}</button>
+            <button className="btn primary" disabled={!!busy} onClick={run}>{busy === 'run' ? 'Sending…' : sendable ? 'Send ' + sendable + ' to the Inbox and turn on daily' : 'Turn on daily check'}</button>
             <button className="btn" disabled={!plan.actions.length} onClick={() => downloadCSV('churn-preview-' + today() + '.csv', churnPlanCSV(plan))}><Icon name="download" size={12} /> Download CSV</button>
             <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
           </div>
         </div>
       )}
-      {result && <div className="wb-note" style={{ marginTop: 12 }}>Archived {result.pros_archived} pros and {result.returns_archived} returns. The daily check is on.{result.deferred ? ' ' + result.deferred + ' more will finish on the next run.' : ''} Archived pros are in Archive, where Restore brings one back.</div>}
+      {result && <div className="wb-note" style={{ marginTop: 12 }}>Raised {result.asked} confirmation cards and sent {result.retention_notices + result.tbc_notices} notices.{result.withdrawn ? ' Withdrew ' + result.withdrawn + '.' : ''}{result.deferred ? ' ' + result.deferred + ' more will finish on the next run.' : ''} The daily check is on. Nothing was archived: advisors confirm in their Inbox.</div>}
+      <div style={{ marginTop: 14 }}>
+        <div className="lbl">Waiting for confirmation ({waiting.length})</div>
+        {waiting.length === 0 ? <div className="muted small">Nothing is waiting.</div> : (
+          <div className="small" style={{ maxHeight: 200, overflow: 'auto' }}>
+            {waiting.map((r) => <div key={r.review_id}><span className="mono">{r.org_id}</span> {r.business_name} · waiting {r.days} day{r.days === 1 ? '' : 's'}{r.days >= 3 ? ' (reminder)' : ''}</div>)}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

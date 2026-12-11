@@ -907,10 +907,10 @@ test('task fresh start: open advisor tasks from before this week move to TasksAr
   assert.equal(gas.ctx.Db.list('Tasks').filter(t => t.entity_id === p.project_id && t.status !== 'DONE').map(t => t.task_id).join(), fresh1.task_id);
 });
 
-test('churn: Closed/Lost archives the pro and its open returns, keeps Complete ones, respects later Saves, acts once', () => {
+test('churn: canceled pros get a confirm card, only a person archives, keep sticks, saves withdraw', () => {
   const gas = fresh();
-  const mk = (org, name) => gas.call('createPro', { fields: { org_id: org, business_name: name } });
   gas.call('createPro', { fields: { org_id: '504380', business_name: 'Sanchez Electric', assigned_advisor_email: ADV_A } });
+  const mk = (org, name) => gas.call('createPro', { fields: { org_id: org, business_name: name, assigned_advisor_email: ADV_B } });
   mk('423392', 'Flaming Ice'); mk('322284', 'Cedar Creek'); mk('777022', 'Open Case Co');
   const open = gas.call('createProject', { fields: { org_id: '504380', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
   const done = gas.call('createProject', { fields: { org_id: '504380', filing_type: 'F1040_SCHC', tax_year: 2024, pipeline_status: 'COMPLETE', efile_date: '2025-04-01' } }).project;
@@ -927,41 +927,103 @@ test('churn: Closed/Lost archives the pro and its open returns, keeps Complete o
   const id = gas.addSpreadsheet('Bizsol Retention Data - All Time', [{ name: 'Tax', data: [header, ...rows], sheetId: 482008257 }]);
   gas.call('saveSettings', { settings: { churn_sheet_id: `https://docs.google.com/spreadsheets/d/${id}/edit?gid=482008257#gid=482008257` } });
   const pv = gas.call('churnPreview', {});
-  assert.deepEqual(pv.actions.map(a => a.org_id).sort(), ['322284', '504380']);
+  assert.deepEqual(pv.actions.filter(a => a.action === 'ASK').map(a => a.org_id).sort(), ['322284', '504380']);
+  assert.equal(pv.to_ask, 2);
   assert.equal(pv.returns_to_archive, 1);
   assert.equal(pv.complete_returns_kept, 1);
   assert.equal(pv.not_in_tax_manager, 1);
   assert.equal(gas.ctx.churnTrigger(), null, 'daily run stays off until an admin turns it on');
   const r = gas.call('churnRun', {});
-  assert.equal(r.pros_archived, 2);
-  assert.equal(r.returns_archived, 1);
+  assert.equal(r.asked, 2);
   assert.equal(gas.state.props.CHURN_ENABLED, 'true');
-  const boot = gas.call('bootstrap', {});
-  const by = (o) => boot.pros.find(p => p.org_id === o);
-  assert.ok(by('504380').archived && by('322284').archived);
-  assert.match(by('504380').archive_reason, /Closed \/ Lost/);
-  assert.ok(!by('423392').archived, 'saved after the loss');
-  assert.ok(!by('777022').archived, 'open case');
+  // nothing was archived by the run
+  let boot = gas.call('bootstrap', {});
+  assert.ok(!boot.pros.find(p => p.org_id === '504380').archived, 'the job never archives by itself');
+  assert.ok(!boot.projects.find(p => p.project_id === open.project_id).archived);
+  // who sees the cards: the pro's advisor, and admins; nobody else
+  const cards = (who) => gas.call('bootstrap', {}, who).cancel_reviews.map(c => c.org_id).sort();
+  assert.deepEqual(cards(ADV_A), ['504380']);
+  assert.deepEqual(cards(ADV_B), ['322284']);
+  assert.deepEqual(cards(ADMIN), ['322284', '504380']);
+  assert.deepEqual(cards(PREP), []);
+  // re-running doesn't duplicate
+  assert.equal(gas.ctx.churnTrigger().asked, 0);
+  // only the advisor or an admin may decide
+  assert.equal(gas.raw('confirmCancellation', { id: 'CANCEL-504380-1' }, ADV_B).code, 'FORBIDDEN');
+  assert.equal(gas.raw('confirmCancellation', { id: 'CANCEL-504380-1' }, PREP).code, 'FORBIDDEN');
+  // the advisor confirms: pro + non-complete return archived, complete return kept
+  const res = gas.call('confirmCancellation', { id: 'CANCEL-504380-1' }, ADV_A);
+  assert.ok(res.pro.archived);
+  assert.match(res.pro.archive_reason, /Closed - Canceled/);
+  boot = gas.call('bootstrap', {});
   assert.ok(boot.projects.find(p => p.project_id === open.project_id).archived);
   assert.ok(!boot.projects.find(p => p.project_id === done.project_id).archived, 'complete return kept');
-  // the advisor and the admin each get an Inbox notice for the archived pro, once
-  const notice = (who) => gas.call('bootstrap', {}, who).notices;
-  assert.ok(notice(ADV_A).some(n => n.org_id === '504380'));
-  assert.ok(notice(ADMIN).some(n => n.org_id === '504380' && n.kind === 'CHURN'));
-  assert.ok(!notice(ADV_B).some(n => n.org_id === '504380'), 'other advisors get nothing');
-  assert.ok(r.advisors_notified >= 3, 'advisor + admin for each archived pro');
-  const nid = notice(ADV_A).find(n => n.org_id === '504380').notice_id;
-  gas.call('dismissNotice', { id: nid }, ADV_B);
-  assert.ok(notice(ADV_A).some(n => n.notice_id === nid), 'only the recipient can dismiss');
-  gas.call('dismissNotice', { id: nid }, ADV_A);
-  assert.ok(!notice(ADV_A).some(n => n.notice_id === nid));
-  assert.ok(notice(ADMIN).some(n => n.org_id === '504380'), 'the admin copy is separate');
-  // a manual restore sticks: the same loss doesn't act again
+  assert.equal(gas.raw('confirmCancellation', { id: 'CANCEL-504380-1' }, ADMIN).code, 'CONFLICT', 'second click sees it is decided');
+  assert.deepEqual(cards(ADMIN), ['322284']);
+  // a manual restore sticks: the same cancellation doesn't come back
   gas.call('restorePro', { org_id: '504380' });
-  assert.equal(gas.ctx.churnTrigger().pros_archived, 0);
-  // a NEW lost case does act
+  assert.equal(gas.ctx.churnTrigger().asked, 0);
+  // a NEW canceled case raises a new card; "keep" dismisses it and sticks
   gas.spreadsheet(id).getSheetByName('Tax').data.push(['', '', 'B', 'Closed', 'Lost', 'Sanchez Electric', '504380']);
-  assert.equal(gas.ctx.churnTrigger().pros_archived, 1);
+  assert.equal(gas.ctx.churnTrigger().asked, 1);
+  gas.call('keepPro', { id: 'CANCEL-504380-2' }, ADMIN);
+  assert.ok(!gas.call('bootstrap', {}).pros.find(p => p.org_id === '504380').archived);
+  assert.equal(gas.ctx.churnTrigger().asked, 0, 'kept: not raised again');
+  // a save after the cancellation withdraws the waiting card for 322284
+  gas.spreadsheet(id).getSheetByName('Tax').data.push(['', '', 'B', 'Closed', 'Saved', 'Cedar Creek', '322284']);
+  const w = gas.ctx.churnTrigger();
+  assert.equal(w.withdrawn, 1);
+  assert.deepEqual(cards(ADMIN), []);
+  assert.equal(gas.ctx.Db.get('CancelReviews', 'CANCEL-322284-1').status, 'WITHDRAWN');
+});
+
+test('churn on the Tax Detach tab: only Closed - Canceled asks for confirmation; open and To Be Churned are notices', () => {
+  const gas = fresh();
+  for (const [org, name] of [['11', 'A Co'], ['12', 'B Co'], ['13', 'C Co'], ['14', 'D Co'], ['15', 'E Co']]) {
+    gas.call('createPro', { fields: { org_id: org, business_name: name, assigned_advisor_email: ADV_A } });
+  }
+  const header = ['DATE_TIME_OPENED', 'CASE_NUMBER', 'STATUS', 'ACCOUNT_NAME', 'ORG_ID'];
+  const rows = [ // newest first, like the report
+    ['12/3/2026 9:00 AM', 105, 'In Progress', 'D Co', 14],
+    ['12/2/2026 9:00 AM', 104, 'Closed - Saved', 'E Co', 15],
+    ['12/1/2026 9:00 AM', 103, 'To Be Churned', 'C Co', 13],
+    ['11/30/2026 9:00 AM', 102, 'In Progress', 'B Co', 12],
+    ['11/29/2026 9:00 AM', 101, 'Closed - Canceled', 'A Co', 11],
+    ['11/28/2026 9:00 AM', 100, 'Closed - Canceled', 'D Co', 14],
+    ['11/20/2026 9:00 AM', 99, 'Closed - Canceled', 'E Co', 15],
+    ['11/10/2026 9:00 AM', 98, 'Closed', 'B Co', 12],
+  ];
+  const id = gas.addSpreadsheet('Tax Detach feed', [{ name: 'Tax Detach', data: [header, ...rows], sheetId: 1292773762 }]);
+  gas.call('saveSettings', { settings: { churn_sheet_id: `https://docs.google.com/spreadsheets/d/${id}/edit#gid=1292773762` } });
+  const pv = gas.call('churnPreview', {});
+  const by = (kind, action) => pv.actions.filter(a => a.kind === kind && a.action === action).map(a => a.org_id).sort();
+  assert.deepEqual(by('CONFIRM', 'ASK'), ['11'], 'only a closed canceled case with nothing newer asks for confirmation');
+  assert.deepEqual(by('RETENTION', 'NOTIFY'), ['12', '14'], 'open case newer than a cancel is a retention notice, not a confirm');
+  assert.deepEqual(by('TBC', 'NOTIFY'), ['13']);
+  // the To Be Churned notice can be switched off
+  gas.call('saveSettings', { settings: { churn_tbc: false } });
+  assert.deepEqual(gas.call('churnPreview', {}).actions.filter(a => a.kind === 'TBC'), []);
+  gas.call('saveSettings', { settings: { churn_tbc: true } });
+  const r = gas.call('churnRun', {});
+  assert.equal(r.asked, 1); assert.equal(r.retention_notices, 2); assert.equal(r.tbc_notices, 1);
+  const adv = gas.call('bootstrap', {}, ADV_A);
+  assert.deepEqual(adv.cancel_reviews.map(c => c.org_id), ['11']);
+  assert.deepEqual(adv.notices.filter(n => n.kind === 'RETENTION_OPEN').map(n => n.org_id).sort(), ['12', '14']);
+  assert.deepEqual(adv.notices.filter(n => n.kind === 'TBC').map(n => n.org_id), ['13']);
+  assert.ok(gas.call('bootstrap', {}, ADMIN).notices.some(n => n.kind === 'TBC'), 'admins get the notices too');
+  // no pro was archived, and re-running sends nothing twice
+  assert.ok(gas.call('bootstrap', {}).pros.every(p => !p.archived));
+  const again = gas.ctx.churnTrigger();
+  assert.equal(again.asked, 0); assert.equal(again.retention_notices, 0); assert.equal(again.tbc_notices, 0);
+  // dismissing a notice is remembered
+  const n = adv.notices.find(x => x.kind === 'TBC');
+  gas.call('dismissNotice', { id: n.notice_id }, ADV_A);
+  assert.equal(gas.ctx.churnTrigger().tbc_notices, 0);
+  assert.ok(!gas.call('bootstrap', {}, ADV_A).notices.some(x => x.kind === 'TBC'));
+  // the retention case for B closes as canceled: now it asks for confirmation
+  gas.spreadsheet(id).getSheetByName('Tax Detach').data.splice(1, 0, ['12/4/2026 9:00 AM', 106, 'Closed - Canceled', 'B Co', 12]);
+  assert.equal(gas.ctx.churnTrigger().asked, 1);
+  assert.deepEqual(gas.call('bootstrap', {}, ADV_A).cancel_reviews.map(c => c.org_id).sort(), ['11', '12']);
 });
 
 test('changing a pro\'s advisor moves its open returns and open advisor tasks', () => {
