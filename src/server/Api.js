@@ -132,6 +132,8 @@ var API_ACTIONS = {
   sfdcCleanup: ADMIN_M(function () { return Sfdc.cleanupOld(); }),
   taskCleanupPreview: ADMIN_R(function (p) { var r = TaskCleanup.plan(p.scope); delete r.ids; return r; }),
   taskCleanup: ADMIN_M(function (p) { return TaskCleanup.run(p.scope); }),
+  bkReassignPreview: ADMIN_R(function (p) { return BkReassign.preview({ setProFields: !!p.setProFields }); }),
+  bkReassign: ADMIN_M(function (p) { return BkReassign.run({ setProFields: !!p.setProFields }); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
