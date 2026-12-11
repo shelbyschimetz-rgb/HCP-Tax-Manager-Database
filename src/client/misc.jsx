@@ -169,6 +169,15 @@ function Bucket({ name, cls, items, defaultOpen }) {
         <span className={'name ' + cls}>{name}</span>
         <span className="count">{items.length}</span>
       </div>
+      {open && items.length > 0 && (
+        <div className="tk-row" style={{ gridTemplateColumns: '18px minmax(0, 0.8fr) minmax(300px, 1.3fr) 90px 110px', gap: '10px', minHeight: 0, padding: '4px 16px', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg-secondary)', cursor: 'default' }}>
+          <span />
+          <span>Task</span>
+          <span>Pro · project · where it stands</span>
+          <span>Due</span>
+          <span />
+        </div>
+      )}
       {open && items.length > 0 && items.map((t) => (
         <div key={t.task_id} className={'tk-row' + (t.status === 'DONE' ? ' done' : '')}
           style={{ gridTemplateColumns: '18px minmax(0, 0.8fr) minmax(300px, 1.3fr) 90px 110px', gap: '10px' }}
