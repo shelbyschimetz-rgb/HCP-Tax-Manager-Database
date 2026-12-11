@@ -645,6 +645,21 @@ test('SFDC sync uses Date/Time Opened as the case date when the feed has it', ()
   assert.equal(d('813'), YR + '-02-02', 'falls back to Created Date when Opened is blank');
 });
 
+test('SFDC sync reads the Tax Onboarding Cases layout (owner full name, blank Type, no Created Date)', () => {
+  const gas = fresh();
+  const header = ['STATUS', 'SUB_STATUS', 'DATE_TIME_CLOSED', 'CASE_NUMBER', 'ACCOUNT_NAME', 'TYPE', 'SUB_STATUS_NOTES', 'DATE_TIME_OPENED', 'CASE_OWNER_FULL_NAME', 'TIME_SERVICE_DAYS', 'SERVICE_TIME_DAYS', 'ORG_ID'];
+  const id = gas.addSpreadsheet('SFDC feed', [{ name: 'Tax Onboarding Cases', data: [header,
+    ['New', '', '', 'C821', 'Opened Co', '', '', `11/30/${YR} 3:15 PM`, 'Cherrie Groves', 10.6, 10.6, '821'],
+  ] }]);
+  gas.call('saveSettings', { settings: { sfdc_sheet_id: id } });
+  const s = gas.call('runSfdcSync', {});
+  assert.equal(s.created, 1, 'a blank Type column does not skip the case');
+  const boot = gas.call('bootstrap', {});
+  assert.equal(boot.inbox.find(x => x.org_id === '821').created_date, YR + '-11-30');
+  const pro = boot.pros.find(p => p.org_id === '821');
+  assert.ok(pro.assigned_os_email, 'case owner was read, so the OS is assigned rather than flagged');
+});
+
 test('SFDC sync refuses a sheet without a Created Date column', () => {
   const gas = fresh();
   const id = gas.addSpreadsheet('SFDC feed', [{ name: 'Report', data: [['Account Name', 'Org ID', 'Case Record Type'], ['X', '1', 'Tax Onboarding']] }]);
