@@ -1,7 +1,7 @@
 /* Home, My Tasks, Templates, Archive, Inbox. */
 import React from 'react';
 import { Icon, Avatar, Pill, SavedTick, MoreMenu, Modal, Empty, Person, confirmDialog, askText } from './ui.jsx';
-import { useStore, toggleTask, claimInbox, dismissInbox, dismissNotice, confirmCancellation, keepPro, restoreRecord, refreshAll, api, toast, flash, mutate } from './store.js';
+import { useStore, toggleTask, markNotNeeded, claimInbox, dismissInbox, dismissNotice, confirmCancellation, keepPro, restoreRecord, refreshAll, api, toast, flash, mutate } from './store.js';
 import { navigate } from './router.js';
 import { openRecord } from './nav.js';
 import { dueClass, fmtDue, daysFromToday, greeting, today, sectionLabel, label, ROLE_LABELS, ANCHOR_LABELS, relTime, fmtTsShort, initialsOf, cx } from './util.js';
@@ -146,6 +146,20 @@ export function MyTasks() {
   );
 }
 
+/** Where the project is, so a task can be judged at a glance. */
+function ProjectContext({ t }) {
+  const days = t.stage_since ? -daysFromToday(t.stage_since) : null;
+  const docTone = t.docs === 'RECEIVED' ? 'var(--success-dark, #1b6e3c)' : t.docs === 'PARTIAL' ? 'var(--warning-dark)' : 'var(--fg-secondary)';
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', marginTop: 2, fontSize: 11 }}>
+      <span title="Project stage and days since it entered that stage">{label('PIPELINE_STATUS', t.stage)}{days != null && days >= 0 ? ' · ' + days + (days === 1 ? ' day' : ' days') : ''}</span>
+      {t.docs && <span style={{ color: docTone }} title="Doc collection status on the pro">Docs: {label('DOC_COLLECTION_STATUS', t.docs)}</span>}
+      {t.proj_total > 0 && <span title={sectionLabel(t.section) + ': ' + t.sec_done + ' of ' + t.sec_total + ' done'}>{t.proj_done} of {t.proj_total} done</span>}
+      {t.past_stage && <span style={{ color: 'var(--warning-dark)', fontWeight: 600 }} title="This task belongs to an earlier stage than the project is in now. If it no longer applies, mark it not needed.">Project is already in {label('PIPELINE_STATUS', t.past_stage)}</span>}
+    </span>
+  );
+}
+
 function Bucket({ name, cls, items, defaultOpen }) {
   const [open, setOpen] = React.useState(defaultOpen);
   return (
@@ -157,7 +171,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
       </div>
       {open && items.length > 0 && items.map((t) => (
         <div key={t.task_id} className={'tk-row' + (t.status === 'DONE' ? ' done' : '')}
-          style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(140px, 260px) 90px 28px', gap: '10px' }}
+          style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(160px, 300px) 90px 110px', gap: '10px' }}
           onClick={() => openTaskParent(t)}>
           <span className="expand" />
           <span className="tk-title">
@@ -168,11 +182,16 @@ function Bucket({ name, cls, items, defaultOpen }) {
             <SavedTick savedKey={'task:' + t.task_id} />
             {t.blocked_count > 0 && <span className="badge-blocked">blocked by {t.blocked_count}</span>}
           </span>
-          <span style={{ fontSize: 12, color: 'var(--fg-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {t.biz} <span className="muted">· {t.entity_type === 'PROJECT' ? t.context + ' · ' : ''}{sectionLabel(t.section)}</span>
+          <span style={{ fontSize: 12, color: 'var(--fg-secondary)', minWidth: 0 }}>
+            <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {t.biz} <span className="muted">· {t.entity_type === 'PROJECT' ? t.context + ' · ' : ''}{sectionLabel(t.section)}</span>
+            </span>
+            {t.entity_type === 'PROJECT' && t.stage && <ProjectContext t={t} />}
           </span>
           <span className={'tk-due ' + (t.status !== 'DONE' ? dueClass(t.due_date) : '')}>{fmtDue(t.due_date) || '—'}</span>
-          <span />
+          <span>
+            {t.status !== 'DONE' && <button className="btn sm subtle" title="This task doesn't apply. It is removed from your list and is not marked done." onClick={async (e) => { e.stopPropagation(); const why = await askText('Mark "' + t.title + '" not needed?', { message: 'It leaves your list and is not counted as done.', placeholder: 'Optional note, e.g. documents arrived weeks ago', ok: 'Not needed' }); if (why !== null && why !== undefined) markNotNeeded(t, why); }}>Not needed</button>}
+          </span>
         </div>
       ))}
       {open && items.length === 0 && <div style={{ padding: '20px 16px', color: 'var(--fg-secondary)', fontSize: 13, textAlign: 'center' }}>🎉 Nothing scheduled for {name.toLowerCase()}.</div>}

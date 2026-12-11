@@ -178,9 +178,10 @@ var Tasks = (function () {
    *  - marking a parent DONE marks all its children DONE;
    *  - when every child of a parent is DONE, the parent auto-completes;
    *  - un-checking a child re-opens a DONE parent (IN_PROGRESS).
+   * `reason` is the optional note kept in the audit log when a task is marked not needed (SKIPPED).
    * Returns every task row that changed.
    */
-  function setStatus(taskId, status, expectedVersion) {
+  function setStatus(taskId, status, expectedVersion, reason) {
     if (ENUMS.TASK_STATUS.indexOf(status) < 0) throw new AppError('Unknown task status ' + status);
     var t = Db.get('Tasks', taskId);
     if (!t) throw new AppError('That task no longer exists.', 'NOT_FOUND');
@@ -202,7 +203,11 @@ var Tasks = (function () {
         if (!allDone && parent.status === 'DONE') { var q = setStatusRaw(parent, 'IN_PROGRESS'); if (q) changed.push(q); }
       }
     }
-    Audit.log(t.entity_type, t.entity_id, status === 'DONE' ? 'Completed task' : 'Reopened task', 'task', '', t.title);
+    if (status === 'SKIPPED') {
+      Audit.log(t.entity_type, t.entity_id, 'Marked task not needed', 'task', t.title, String(reason || '').slice(0, 200));
+    } else {
+      Audit.log(t.entity_type, t.entity_id, status === 'DONE' ? 'Completed task' : 'Reopened task', 'task', '', t.title);
+    }
     return changed;
   }
 

@@ -65,7 +65,7 @@ var API_ACTIONS = {
   restoreProject: M(function (p) { return Projects.restore(p.project_id); }),
 
   /* ---- tasks ---- */
-  setTaskStatus: M(function (p) { return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version) }; }),
+  setTaskStatus: M(function (p) { return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
   createTask: M(function (p) { return Tasks.create(p); }),
   updateTask: M(function (p) { return Tasks.update(p.task_id, p.patch || {}, p.row_version); }),
   deleteTask: M(function (p) { return Tasks.remove(p.task_id); }),
@@ -184,11 +184,16 @@ var Boot = {
 
     var prog = {};
     var projCount = {};
+    var secProg = {}; // project → section → { d, n }, same counting as `prog`
     tasks.forEach(function (t) {
       if (t.entity_type !== 'PROJECT' || t.status === 'SKIPPED') return;
       var a = prog[t.entity_id] || (prog[t.entity_id] = { d: 0, n: 0 });
       a.n++;
       if (t.status === 'DONE') a.d++;
+      var sp = secProg[t.entity_id] || (secProg[t.entity_id] = {});
+      var b = sp[t.section] || (sp[t.section] = { d: 0, n: 0 });
+      b.n++;
+      if (t.status === 'DONE') b.d++;
     });
     projects.forEach(function (p) {
       var a = prog[p.project_id];
@@ -209,7 +214,7 @@ var Boot = {
       if (t.status === 'SKIPPED') return false;
       var rec = t.entity_type === 'PRO' ? proBy[t.entity_id] : projBy[t.entity_id];
       return rec && !rec.archived;
-    }).map(function (t) { return Boot.decorateTask(t, proBy, projBy, taskBy); });
+    }).map(function (t) { return Boot.decorateTask(t, proBy, projBy, taskBy, prog, secProg); });
 
     var timer = Timer.running(me.email);
     if (timer) {
@@ -247,7 +252,7 @@ var Boot = {
     try { return ScriptApp.getService().getUrl(); } catch (e) { return ''; }
   },
 
-  decorateTask: function (t, proBy, projBy, taskBy) {
+  decorateTask: function (t, proBy, projBy, taskBy, prog, secProg) {
     var out = {};
     for (var k in t) out[k] = t[k];
     if (t.entity_type === 'PROJECT') {
@@ -256,13 +261,26 @@ var Boot = {
       out.org_id = p ? p.org_id : '';
       out.biz = p && proBy[p.org_id] ? proBy[p.org_id].business_name : t.entity_id;
       out.context = p ? (LABELS.FILING_TYPE[p.filing_type] || p.filing_type) + ' · TY' + p.tax_year : '';
+      if (p) {
+        // project context for the My Tasks row: stage, time in stage, docs, progress
+        out.stage = p.pipeline_status;
+        out.stage_since = String(p.stage_changed_at || '').slice(0, 10);
+        out.docs = proBy[p.org_id] ? proBy[p.org_id].doc_collection_status || '' : '';
+        var pp = prog && prog[t.entity_id], sp = secProg && secProg[t.entity_id] && secProg[t.entity_id][t.section];
+        out.proj_done = pp ? pp.d : 0; out.proj_total = pp ? pp.n : 0;
+        out.sec_done = sp ? sp.d : 0; out.sec_total = sp ? sp.n : 0;
+        // the task's section is earlier than the stage the project is already in (extension work is date-driven, so never flagged)
+        var seq = ENUMS.PIPELINE_SEQUENCE, secStage = SECTION_STAGE[t.section];
+        var si = secStage ? seq.indexOf(secStage) : -1, pi = seq.indexOf(p.pipeline_status);
+        out.past_stage = t.section !== 'EXTENSION' && si >= 0 && pi >= 0 && si < pi ? p.pipeline_status : '';
+      }
     } else {
       out.org_id = t.entity_id;
       out.biz = proBy[t.entity_id] ? proBy[t.entity_id].business_name : t.entity_id;
       out.context = 'Pro';
     }
     out.blocked_count = String(t.blocked_by || '').split(',').filter(function (id) {
-      return id && taskBy[id] && taskBy[id].status !== 'DONE';
+      return id && taskBy[id] && taskBy[id].status !== 'DONE' && taskBy[id].status !== 'SKIPPED';
     }).length;
     return out;
   },

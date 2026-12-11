@@ -224,7 +224,7 @@ export function mergeTasks(tasks) {
     let myTasks = s.myTasks.slice();
     tasks.forEach((t) => {
       const i = myTasks.findIndex((x) => x.task_id === t.task_id);
-      if (t.assignee_email === me) {
+      if (t.assignee_email === me && t.status !== 'SKIPPED') {
         const dec = decorateMyTask(t);
         if (i >= 0) myTasks[i] = { ...myTasks[i], ...dec, blocked_count: myTasks[i].blocked_count };
         else myTasks.push(dec);
@@ -245,7 +245,7 @@ export function mergeTasks(tasks) {
       const open = ids.filter((id) => {
         if (doneIds.has(id)) return false;
         const k = allTasks.find((x) => x.task_id === id);
-        return k ? k.status !== 'DONE' : true;
+        return k ? k.status !== 'DONE' && k.status !== 'SKIPPED' : true;
       }).length;
       return { ...t, blocked_count: open };
     });
@@ -418,6 +418,18 @@ function cascadeLocal(task, status) {
     }
   }
   return changes;
+}
+
+/** "Not needed": the existing SKIPPED status with an optional note for the audit log. Never shown as done. */
+export function markNotNeeded(task, reason) {
+  if (!task) return Promise.resolve();
+  const before = { ...task };
+  return mutate({
+    label: 'task', what: task.title, action: 'setTaskStatus', payload: { task_id: task.task_id, status: 'SKIPPED', reason: String(reason || '').trim() },
+    savedKey: 'task:' + task.task_id,
+    optimistic: () => { mergeTasks([{ ...task, status: 'SKIPPED' }]); return () => mergeTasks([before]); },
+    apply: (d) => mergeTasks(d.tasks),
+  }).catch(() => {});
 }
 
 export function toggleTask(taskOrId) {

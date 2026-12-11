@@ -1238,6 +1238,36 @@ test('engagement specialist (ES): tasks go to ES, fall back to advisor, follow c
   assert.ok(boot.myTasks.some(t => t.title === 'ES check-in PRO'));
 });
 
+test('My Tasks context: stage, docs, progress, past-stage flag; not needed leaves the list and unblocks', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '7301', business_name: 'Context Co', assigned_advisor_email: ADV_A, doc_collection_status: 'RECEIVED' } });
+  const p = gas.call('createProject', { fields: { org_id: '7301', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  gas.call('createTask', { entity_type: 'PROJECT', entity_id: p.project_id, section: 'DOC_GATHERING', title: 'Doc check', assignee_email: ADV_A });
+  const mine = () => gas.call('bootstrap', {}, ADV_A).myTasks.filter(t => t.entity_id === p.project_id);
+  let list = mine();
+  assert.ok(list.length > 0);
+  const docTask = list.find(t => t.section === 'DOC_GATHERING');
+  assert.equal(docTask.stage, 'IN_QUEUE');
+  assert.equal(docTask.docs, 'RECEIVED');
+  assert.ok(docTask.proj_total >= docTask.sec_total && docTask.sec_total > 0);
+  assert.equal(docTask.past_stage, '', 'not past while in queue');
+  // move the project on: earlier-stage tasks are flagged, extension work is not
+  gas.call('updateProject', { project_id: p.project_id, patch: { pipeline_status: 'PREP' } });
+  list = mine();
+  const d1 = list.find(t => t.section === 'DOC_GATHERING');
+  assert.equal(d1.past_stage, 'PREP');
+  assert.equal(d1.stage, 'PREP');
+  const ext = list.find(t => t.section === 'EXTENSION');
+  if (ext) assert.equal(ext.past_stage, '');
+  // not needed: reason in the audit log, leaves My Tasks, never DONE, no longer blocks
+  const before = mine().length;
+  const res = gas.call('setTaskStatus', { task_id: d1.task_id, status: 'SKIPPED', reason: 'docs came in weeks ago' });
+  assert.equal(res.tasks.find(t => t.task_id === d1.task_id).status, 'SKIPPED');
+  assert.equal(mine().length, before - 1);
+  assert.ok(gas.ctx.Db.list('AuditLog').some(a => a.action === 'Marked task not needed' && a.to_value === 'docs came in weeks ago'));
+  assert.equal(gas.ctx.Db.get('Tasks', d1.task_id).completed_at || '', '');
+});
+
 /* ------------------------------------------------------------------ */
 
 let failed = 0;
