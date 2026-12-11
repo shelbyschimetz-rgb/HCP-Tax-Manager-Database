@@ -171,7 +171,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
       </div>
       {open && items.length > 0 && items.map((t) => (
         <div key={t.task_id} className={'tk-row' + (t.status === 'DONE' ? ' done' : '')}
-          style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(160px, 300px) 90px 110px', gap: '10px' }}
+          style={{ gridTemplateColumns: '18px minmax(0, 0.8fr) minmax(300px, 1.3fr) 90px 110px', gap: '10px' }}
           onClick={() => openTaskParent(t)}>
           <span className="expand" />
           <span className="tk-title">
@@ -184,7 +184,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
           </span>
           <span style={{ fontSize: 12, color: 'var(--fg-secondary)', minWidth: 0 }}>
             <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {t.biz} <span className="muted">· {t.entity_type === 'PROJECT' ? t.context + ' · ' : ''}{sectionLabel(t.section)}</span>
+              <strong style={{ color: 'var(--fg-primary, inherit)' }}>{t.biz}</strong> <span className="muted">· {t.entity_type === 'PROJECT' ? t.context + ' · ' : ''}{sectionLabel(t.section)}</span>
             </span>
             {t.entity_type === 'PROJECT' && t.stage && <ProjectContext t={t} />}
           </span>
