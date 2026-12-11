@@ -1010,20 +1010,33 @@ test('churn on the Tax Detach tab: only Closed - Canceled asks for confirmation;
   assert.deepEqual(adv.cancel_reviews.map(c => c.org_id), ['11']);
   assert.deepEqual(adv.notices.filter(n => n.kind === 'RETENTION_OPEN').map(n => n.org_id).sort(), ['12', '14']);
   assert.deepEqual(adv.notices.filter(n => n.kind === 'TBC').map(n => n.org_id), ['13']);
-  assert.ok(gas.call('bootstrap', {}, ADMIN).notices.some(n => n.kind === 'TBC'), 'admins get the notices too');
+  assert.ok(!gas.call('bootstrap', {}, ADMIN).notices.length, 'admins no longer get heads-up notices by default');
+  assert.equal(gas.raw('saveSettings', { settings: { churn_notice_admin: ADV_A } }).code, 'VALIDATION', 'only an admin can be the visibility admin');
   // no pro was archived, and re-running sends nothing twice
   assert.ok(gas.call('bootstrap', {}).pros.every(p => !p.archived));
   const again = gas.ctx.churnTrigger();
   assert.equal(again.asked, 0); assert.equal(again.retention_notices, 0); assert.equal(again.tbc_notices, 0);
-  // dismissing a notice is remembered
+  // "Got it" is remembered: the same case's notice doesn't come back
   const n = adv.notices.find(x => x.kind === 'TBC');
   gas.call('dismissNotice', { id: n.notice_id }, ADV_A);
   assert.equal(gas.ctx.churnTrigger().tbc_notices, 0);
   assert.ok(!gas.call('bootstrap', {}, ADV_A).notices.some(x => x.kind === 'TBC'));
+  // the one visibility admin gets notices from now on, even for earlier cases
+  gas.call('saveSettings', { settings: { churn_notice_admin: ADMIN.toUpperCase() } });
+  assert.equal(gas.call('getSettings', {}).churn.notice_admin, ADMIN);
+  gas.ctx.churnTrigger();
+  assert.ok(gas.call('bootstrap', {}, ADMIN).notices.some(n => n.kind === 'TBC'), 'the chosen admin gets the notices');
+  // when the retention case for B closes as canceled, its heads-up clears and a card appears
+  assert.ok(gas.call('bootstrap', {}, ADV_A).notices.some(x => x.org_id === '12'));
   // the retention case for B closes as canceled: now it asks for confirmation
   gas.spreadsheet(id).getSheetByName('Tax Detach').data.splice(1, 0, ['12/4/2026 9:00 AM', 106, 'Closed - Canceled', 'B Co', 12]);
   assert.equal(gas.ctx.churnTrigger().asked, 1);
   assert.deepEqual(gas.call('bootstrap', {}, ADV_A).cancel_reviews.map(c => c.org_id).sort(), ['11', '12']);
+  assert.ok(!gas.call('bootstrap', {}, ADV_A).notices.some(x => x.org_id === '12'), 'its heads-up cleared on its own');
+  // advisor keeps D (open case): archiving/keeping clears; and old copies sent to other admins are cleaned up
+  gas.ctx.Notices.add({ notice_id: 'OLD-1', recipient_email: 'x.other@housecallpro.com', kind: 'TBC', org_id: '13', business_name: 'C Co', message: 'm' });
+  gas.ctx.churnTrigger();
+  assert.ok(gas.ctx.Db.get('Notices', 'OLD-1').dismissed_at, 'notices to people who should not get them are cleared');
 });
 
 test('changing a pro\'s advisor moves its open returns and open advisor tasks', () => {

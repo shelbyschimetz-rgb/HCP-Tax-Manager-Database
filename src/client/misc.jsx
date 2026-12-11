@@ -490,8 +490,25 @@ export function Inbox() {
   const projects = useStore((s) => s.projects);
   const pros = useStore((s) => s.pros);
   const lastSync = useStore((s) => s.config.sfdc_last_sync);
+  const team = useStore((s) => s.team);
   const [claiming, setClaiming] = React.useState(null);
   const [recent, setRecent] = React.useState(null);
+  // View chips: everything by default (what advisors have always seen); admins can narrow it.
+  const [view, setView] = React.useState('all');
+  const [advisor, setAdvisor] = React.useState('');
+  const [oldestFirst, setOldestFirst] = React.useState(true);
+  const advisorOf = (orgId) => ((pros.find((p) => p.org_id === orgId) || {}).assigned_advisor_email || '').toLowerCase();
+  const byAdvisor = (x) => !advisor || advisorOf(x.org_id) === advisor;
+  const ageOf = (iso) => { const t = new Date(iso).getTime(); return isNaN(t) ? 0 : t; };
+  const oldest = (get) => (a, b) => (oldestFirst ? 1 : -1) * (ageOf(get(a)) - ageOf(get(b)));
+  const shownCards = cancelReviews.filter(byAdvisor).sort(oldest((r) => r.created_at));
+  const shownNotices = notices.filter(byAdvisor).sort(oldest((n) => n.created_at));
+  const shownInbox = inbox.filter(byAdvisor).sort(oldest((o) => o.created_date));
+  const advisors = [...new Set([...cancelReviews, ...notices, ...inbox].map((x) => advisorOf(x.org_id)).filter(Boolean))].sort();
+  const showCards = view === 'all' || view === 'cancel';
+  const showNotices = view === 'all' || view === 'notice';
+  const showInbox = view === 'all' || view === 'onboarding';
+  const chips = [['all', 'All', inbox.length + cancelReviews.length + notices.length], ['onboarding', 'Onboarding not picked up', inbox.length], ['cancel', 'Cancellations to confirm', cancelReviews.length], ['notice', 'Heads-ups', notices.length]];
 
   async function claim(o) {
     setClaiming(o.sfdc_opportunity_id);
@@ -522,7 +539,22 @@ export function Inbox() {
           <button className="btn" onClick={showRecent}><Icon name="history" size={14} /> Recently claimed</button>
         </div>
       </div>
-      {cancelReviews.map((r) => {
+      {(inbox.length + cancelReviews.length + notices.length > 0) && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 12px' }}>
+          {chips.map(([id, text, n]) => (
+            <button key={id} className={'tool-chip' + (view === id ? ' active' : '')} onClick={() => setView(id)}>{text} <span className="mono">{n}</span></button>
+          ))}
+          <span style={{ flex: 1 }} />
+          {advisors.length > 1 && (
+            <select className="tm-input" style={{ width: 'auto' }} value={advisor} onChange={(e) => setAdvisor(e.target.value)} aria-label="Filter by advisor">
+              <option value="">All advisors</option>
+              {advisors.map((e) => <option key={e} value={e}>{(team.find((m) => m.email === e) || {}).name || e}</option>)}
+            </select>
+          )}
+          <button className="tool-chip" onClick={() => setOldestFirst(!oldestFirst)} title="Sort by how long each item has been waiting">{oldestFirst ? 'Oldest first' : 'Newest first'}</button>
+        </div>
+      )}
+      {showCards && shownCards.map((r) => {
         const openReturns = projects.filter((p) => p.org_id === r.org_id && !p.archived && p.pipeline_status !== 'COMPLETE').length;
         const days = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000);
         const pro = pros.find((p) => p.org_id === r.org_id);
@@ -569,7 +601,7 @@ export function Inbox() {
           </div>
         );
       })}
-      {notices.map((n) => {
+      {showNotices && shownNotices.map((n) => {
         const style = n.kind === 'RETENTION_OPEN' ? { cls: 'lc-ONBOARDING_SCHEDULED', text: 'Active retention case' }
           : n.kind === 'TBC' ? { cls: 'lc-CLOSED_WON', text: 'To Be Churned' }
           : { cls: 'pp-WFP', text: 'Pro canceled' };
@@ -590,10 +622,13 @@ export function Inbox() {
           </div>
         );
       })}
+      {(inbox.length + cancelReviews.length + notices.length > 0) && (view === 'all' ? shownCards.length + shownNotices.length + shownInbox.length : view === 'cancel' ? shownCards.length : view === 'notice' ? shownNotices.length : shownInbox.length) === 0 && (
+        <div className="tm-empty-card"><Empty icon="inbox" title="Nothing here">Nothing matches this view{advisor ? ' for that advisor' : ''}.</Empty></div>
+      )}
       {inbox.length === 0 && !notices.length && !cancelReviews.length && (
         <div className="tm-empty-card"><Empty icon="inbox" title="Inbox zero">No unclaimed onboarding cases. New Salesforce cases appear here after the next sync.</Empty></div>
       )}
-      {inbox.map((o) => {
+      {showInbox && shownInbox.map((o) => {
         const pro = pros.find((p) => p.org_id === o.org_id);
         return (
           <div key={o.sfdc_opportunity_id} className="inbox-card">

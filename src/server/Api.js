@@ -351,7 +351,7 @@ var Boot = {
       churn: (function () {
         var c = Churn.config();
         var last = getProp_(PROP.LAST_CHURN);
-        return { sheet_id: c.sheet_id, tab: c.tab, enabled: c.enabled, tbc: c.tbc, last: last ? JSON.parse(last) : null };
+        return { sheet_id: c.sheet_id, tab: c.tab, enabled: c.enabled, tbc: c.tbc, notice_admin: c.notice_admin, last: last ? JSON.parse(last) : null };
       })(),
       url: Boot.url(),
     };
@@ -405,6 +405,14 @@ var Boot = {
       else { setProp_(PROP.SLACK_TOKEN, tok); setProp_(PROP.SLACK_IDS, '{}'); }
     }
     if ('churn_tbc' in s) setProp_(PROP.CHURN_TBC, s.churn_tbc ? 'true' : 'false');
+    if ('churn_notice_admin' in s) {
+      var na = String(s.churn_notice_admin || '').trim().toLowerCase();
+      if (na) {
+        var adm = Identity.find(na);
+        if (!adm || !adm.active || !Identity.hasRole(adm, ['EXEC', 'ADMIN'])) throw new AppError('Pick an active admin from the list.', 'VALIDATION');
+      }
+      setProp_(PROP.CHURN_NOTICE_ADMIN, na);
+    }
     if ('churn_enabled' in s) setProp_(PROP.CHURN_ENABLED, s.churn_enabled ? 'true' : 'false');
     if ('email_domain' in s) setProp_(PROP.EMAIL_DOMAIN, String(s.email_domain || '').replace(/^@/, '').trim());
     if ('timer_max_hours' in s) {
