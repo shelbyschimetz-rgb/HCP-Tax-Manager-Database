@@ -854,12 +854,17 @@ test('case owner nicknames and double first names resolve when unambiguous', () 
   add('Angel Julia Marcos', 'angeljulia.marcos@housecallpro.com');
   add('Sam Smith', 'sam.smith@housecallpro.com');
   add('Samantha Smith', 'samantha.smith@housecallpro.com');
+  add('MC Mesina', 'dale.mesina@housecallpro.com');
+  add('Pat Lee', 'pat.lee@housecallpro.com');
+  add('Pat Lee', 'patricia.lee@housecallpro.com');
   gas.ctx.Db.clearCache();
   const r = (n) => gas.ctx.Identity.resolveCaseOwner(n);
   assert.equal(r('Cy Bernal'), 'cyril.bernal@housecallpro.com');
   assert.equal(r('Angel Julia Marcos'), 'angeljulia.marcos@housecallpro.com');
   assert.equal(r('Sam Smith'), 'sam.smith@housecallpro.com', 'exact match wins');
   assert.equal(r('Sa Smith'), '', 'ambiguous → no guess');
+  assert.equal(r('Mc Mesina'), 'dale.mesina@housecallpro.com', 'matches the roster name, any case');
+  assert.equal(r('Pat Lee'), 'pat.lee@housecallpro.com', 'the email still wins when it matches');
 });
 
 test('audit rows append without reading the whole log', () => {

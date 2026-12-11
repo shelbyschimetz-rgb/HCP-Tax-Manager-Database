@@ -88,6 +88,10 @@ var Identity = (function () {
     if (!email) return '';
     var m = find(email);
     if (m && m.active) return m.email;
+    // The name as written on the roster ("MC Mesina" is dale.mesina@): same words, any case. Exactly one match, else keep going.
+    var want = nameParts(name).join(' ');
+    var named = roster().filter(function (r) { return r.active && nameParts(r.name).join(' ') === want; });
+    if (named.length === 1) return named[0].email;
     // Nicknames and double first names: "Cy Bernal" → cyril.bernal, "Angel Julia Marcos" → angeljulia.marcos.
     // Only accept a single unambiguous roster match with the same last name.
     var parts = nameParts(name);
