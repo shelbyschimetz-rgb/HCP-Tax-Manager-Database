@@ -327,6 +327,7 @@ export function Settings() {
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <TaskCleanupCard />
+        <BkReassignCard />
         <DigestCard s={s} f={f} set={set} save={save} />
         <FeedbackCard f={f} set={set} save={save} />
         <GameCard f={f} setF={setF} save={save} />
@@ -480,6 +481,64 @@ function TaskCleanupCard() {
         </div>
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>Cleared {done.cleared} tasks. They're in the TasksArchive tab.</div>}
+    </div>
+  );
+}
+
+
+/* ---------------- One-time: reassign bookkeeper tasks ---------------- */
+
+function BkReassignCard() {
+  const teamBy = useStore((st) => st.teamBy);
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [setPros, setSetPros] = React.useState(false);
+  const [busy, setBusy] = React.useState('');
+  const name = (e) => (e ? (teamBy[e] ? teamBy[e].name : e) : 'Unassigned');
+  async function preview() {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('bkReassignPreview', { setProFields: setPros })); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    let changed = 0, prosSet = 0;
+    try {
+      for (let i = 0; i < 20; i++) {
+        const r = await mutate({ label: 'reassign bookkeeper tasks', what: 'reassign bookkeeper tasks', action: 'bkReassign', payload: { setProFields: setPros } });
+        changed += r.changed; prosSet += r.pros_set || 0;
+        if (!r.remaining) break;
+      }
+      setDone({ changed, prosSet }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Reassign bookkeeper tasks (one time)</h3>
+      <p className="muted small">The BK Lead role is retired. This takes open bookkeeper tasks that have no owner and moves them to the role their template now names: the engagement specialist, or the project's advisor. Done and already-assigned tasks are never touched, and every change is written to the audit log. Safe to run twice.</p>
+      <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+        <input type="checkbox" checked={setPros} onChange={(e) => { setSetPros(e.target.checked); setPlan(null); }} />
+        Also set the engagement specialist on each pro that has one of these tasks and none set yet
+      </label>
+      <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{plan.count}</strong> tasks: {plan.by_role.ES} to the engagement specialist, {plan.by_role.ADVISOR} to advisors.</div>
+          {plan.by_person.length > 0 && <div className="small">{plan.by_person.slice(0, 12).map((p) => name(p.email) + ' ' + p.count).join(' · ')}</div>}
+          {plan.held_es > 0 && <div className="small">{plan.held_es} engagement-specialist tasks are held back because {plan.es_people.length === 0 ? 'nobody has the ES role in the roster' : 'more than one person has the ES role'}. Give exactly one active person the ES role in the Identity tab, then preview again.</div>}
+          {setPros && plan.pros_to_set > 0 && <div className="small">Will set the engagement specialist on {plan.pros_to_set} pros.</div>}
+          {(plan.skipped.no_template + plan.skipped.other_role + plan.skipped.no_owner) > 0 && <div className="small muted">Left alone: {plan.skipped.no_template} with no template, {plan.skipped.other_role} whose template isn't ES or Advisor, {plan.skipped.no_owner} with no advisor on the record.</div>}
+          {plan.sample.length > 0 && <div className="small muted">e.g. {plan.sample.slice(0, 4).map((x) => x.title + ' → ' + name(x.assignee)).join(' · ')}</div>}
+          {plan.count > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Reassign ' + plan.count + ' tasks? This cannot be undone from the app.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Reassign ' + plan.count + ' tasks'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to reassign.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>Reassigned {done.changed} tasks{done.prosSet ? ' and set the engagement specialist on ' + done.prosSet + ' pros' : ''}.</div>}
     </div>
   );
 }
