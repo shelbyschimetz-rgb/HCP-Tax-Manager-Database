@@ -1010,7 +1010,8 @@ test('churn on the Tax Detach tab: only Closed - Canceled asks for confirmation;
   assert.deepEqual(adv.cancel_reviews.map(c => c.org_id), ['11']);
   assert.deepEqual(adv.notices.filter(n => n.kind === 'RETENTION_OPEN').map(n => n.org_id).sort(), ['12', '14']);
   assert.deepEqual(adv.notices.filter(n => n.kind === 'TBC').map(n => n.org_id), ['13']);
-  assert.ok(gas.call('bootstrap', {}, ADMIN).notices.some(n => n.kind === 'TBC'), 'admins get the notices too');
+  assert.ok(!gas.call('bootstrap', {}, ADMIN).notices.length, 'admins no longer get heads-up notices by default');
+  assert.equal(gas.raw('saveSettings', { settings: { churn_notice_emails: 'not an email' } }).code, 'VALIDATION');
   // no pro was archived, and re-running sends nothing twice
   assert.ok(gas.call('bootstrap', {}).pros.every(p => !p.archived));
   const again = gas.ctx.churnTrigger();
@@ -1020,6 +1021,11 @@ test('churn on the Tax Detach tab: only Closed - Canceled asks for confirmation;
   gas.call('dismissNotice', { id: n.notice_id }, ADV_A);
   assert.equal(gas.ctx.churnTrigger().tbc_notices, 0);
   assert.ok(!gas.call('bootstrap', {}, ADV_A).notices.some(x => x.kind === 'TBC'));
+  // a listed notice recipient (e.g. the owner) gets notices from now on, even for earlier cases
+  gas.call('saveSettings', { settings: { churn_notice_emails: ' ' + ADMIN.toUpperCase() + ' ' } });
+  assert.equal(gas.call('getSettings', {}).churn.notice_emails, ADMIN.toLowerCase());
+  gas.ctx.churnTrigger();
+  assert.ok(gas.call('bootstrap', {}, ADMIN).notices.some(n => n.kind === 'TBC'), 'a listed recipient gets the notices');
   // the retention case for B closes as canceled: now it asks for confirmation
   gas.spreadsheet(id).getSheetByName('Tax Detach').data.splice(1, 0, ['12/4/2026 9:00 AM', 106, 'Closed - Canceled', 'B Co', 12]);
   assert.equal(gas.ctx.churnTrigger().asked, 1);

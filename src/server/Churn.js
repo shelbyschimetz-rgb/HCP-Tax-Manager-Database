@@ -13,7 +13,8 @@
  *   - raises a "Confirm cancellation" card (CancelReviews) for the pro's advisor and
  *     admins for each canceled pro. Confirming archives the pro and every return that
  *     isn't Complete (completed returns stay as history); "keep" dismisses it.
- *   - sends one-time Inbox notices for active retention cases and To Be Churned.
+ *   - sends one-time Inbox notices for active retention cases and To Be Churned, to the
+ *     pro's advisor and the people listed in Settings (not every admin).
  *   - withdraws pending cards whose cancellation no longer applies (e.g. saved since).
  * The ChurnLog tab remembers how many canceled cases each pro had when it was decided,
  * so a decision sticks until a NEW canceled case appears.
@@ -33,6 +34,8 @@ var Churn = {
       tab: getProp_(PROP.CHURN_TAB, DEFAULTS.CHURN_TAB),
       enabled: getProp_(PROP.CHURN_ENABLED) === 'true',
       tbc: getProp_(PROP.CHURN_TBC, 'true') !== 'false', // To Be Churned notices
+      // Heads-up notices go to the pro's advisor plus these people (comma-separated emails).
+      notice_emails: Churn.parseEmails_(getProp_(PROP.CHURN_NOTICE_EMAILS, '')),
     };
   },
 
@@ -108,13 +111,25 @@ var Churn = {
   /** Canceled orgs from the report: [{ org_id, business_name, lost_cases }]. */
   read: function () { return Churn.readAll().confirm; },
 
-  /** Who hears about a pro: its advisor and every active admin (lower-cased emails, no repeats). */
+  /** "a@x.com, B@x.com" -> ['a@x.com', 'b@x.com'] (lower-cased, no repeats, junk dropped). */
+  parseEmails_: function (v) {
+    var out = [];
+    String(v || '').split(/[\s,;]+/).forEach(function (e) {
+      e = e.trim().toLowerCase();
+      if (/^[^@\s]+@[^@\s]+$/.test(e) && out.indexOf(e) < 0) out.push(e);
+    });
+    return out;
+  },
+
+  /**
+   * Who gets a heads-up notice about a pro: its advisor plus the people listed in Settings
+   * (lower-cased emails, no repeats). Admins are NOT included unless listed; they still see
+   * every Confirm cancellation card.
+   */
   recipients: function (pro) {
     var to = [];
     if (pro && pro.assigned_advisor_email) to.push(String(pro.assigned_advisor_email).toLowerCase());
-    Identity.roster().forEach(function (m) {
-      if (m.active && Identity.hasRole(m, ['EXEC', 'ADMIN']) && to.indexOf(m.email) < 0) to.push(m.email);
-    });
+    Churn.config().notice_emails.forEach(function (e) { if (to.indexOf(e) < 0) to.push(e); });
     return to;
   },
 
