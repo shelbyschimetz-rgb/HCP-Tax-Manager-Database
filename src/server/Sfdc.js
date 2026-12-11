@@ -119,7 +119,7 @@ var Sfdc = {
   apply: function (cases) {
     var minYear = Sfdc.firstYear();
     var summary = {
-      scanned: cases.length, skipped_type: 0, skipped_old: 0, existing: 0, created: 0, flagged_os: 0,
+      scanned: cases.length, skipped_type: 0, skipped_old: 0, skipped_closed: 0, existing: 0, created: 0, flagged_os: 0,
       created_ids: [], errors: [], deferred: 0, cutoff: minYear + '-01-01',
     };
     var todo = [];
@@ -129,6 +129,8 @@ var Sfdc = {
       var yr = caseYear_(c.created_date);
       if (yr && yr < minYear) { summary.skipped_old++; return; }
       if (seen[c.org_id] || Db.get('Pros', c.org_id)) { summary.existing++; return; }
+      // Already closed the first time we see it: nothing left to onboard, so don't create a pro or Inbox item.
+      if (String(c.date_closed || '').trim()) { summary.skipped_closed++; return; }
       seen[c.org_id] = true;
       todo.push(c);
     });
@@ -225,15 +227,15 @@ var Sfdc = {
   },
 
   /**
-   * Unclaimed Inbox cases created before this year (pulled in before the
-   * sync skipped them). Pros nobody has touched are removed with their empty
+   * Unclaimed Inbox cases created before this year, or already closed in
+   * Salesforce (pulled in before the sync skipped them). Pros nobody has touched are removed with their empty
    * Drive folder; pros with any real work stay and just leave the Inbox.
    */
   cleanupPlan: function () {
     var minYear = Sfdc.firstYear();
     var old = Db.where('SfdcIntakeQueue', function (q) {
       var y = caseYear_(q.created_date);
-      return q.state === 'NEW' && y && y < minYear;
+      return q.state === 'NEW' && ((y && y < minYear) || String(q.date_closed || '').trim());
     });
     var has = { project: {}, task: {}, note: {}, answer: {} };
     Db.list('Projects').forEach(function (p) { has.project[p.org_id] = true; });
@@ -254,7 +256,7 @@ var Sfdc = {
         : '';
       var row = {
         id: q.sfdc_opportunity_id, org_id: q.org_id, business_name: q.business_name, created_date: q.created_date,
-        has_pro: !!p, folder_id: p ? p.drive_folder_id || '' : '', reason: why,
+        has_pro: !!p, folder_id: p ? p.drive_folder_id || '' : '', reason: why, date_closed: q.date_closed || '',
       };
       (why ? keep : remove).push(row);
     });

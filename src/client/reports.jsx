@@ -259,7 +259,7 @@ export function Settings() {
       <div className="tm-settings-grid">
         <div className="det-card" style={{ padding: 20 }}>
           <h3 className="tm-h3">Salesforce onboarding feed</h3>
-          <p className="muted small">The "New Tax Onboarding Cases" sheet. Every 4 hours, rows with Case Record Type = Tax Onboarding, a Created Date in {s.sfdc_first_year || 'this year'} or later, and a new Org ID create a pro + Inbox item. Older cases are skipped.</p>
+          <p className="muted small">The "New Tax Onboarding Cases" sheet. Every 4 hours, rows with Case Record Type = Tax Onboarding, a Created Date in {s.sfdc_first_year || 'this year'} or later, no closed date yet, and a new Org ID create a pro + Inbox item. Older and already-closed cases are skipped.</p>
           <div className="wiz-field"><label className="lbl">Source sheet link</label><input className="tm-input" value={f.sfdc_sheet_id || ''} onChange={set('sfdc_sheet_id')} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" />
             <span className="hint">Paste the link while the right tab is open: the tab is picked from the link's #gid. Then click Save settings.</span></div>
           <div className="wiz-field"><label className="lbl">Tab name (blank = first tab)</label><input className="tm-input" value={f.sfdc_tab || ''} onChange={set('sfdc_tab')} /></div>
@@ -268,14 +268,15 @@ export function Settings() {
             <button className="btn" disabled={!!busy || !s.sfdc_sheet_id} onClick={syncNow}><Icon name="refresh" size={13} /> {busy === 'sync' ? 'Syncing…' : 'Sync now'}</button>
             <span className="muted small">{s.sfdc_last_sync ? 'Last sync ' + relTime(s.sfdc_last_sync) : 'Never synced'}</span>
           </div>
-          {last && <div className="wb-note" style={{ marginTop: 10 }}>Last run: {last.scanned} rows · {last.created} new pros · {last.existing} already existed{last.skipped_old != null ? ' · ' + last.skipped_old + ' created before ' + String(last.cutoff || '').slice(0, 4) : ''} · {last.skipped_type} other record types · {last.flagged_os} need an OS.</div>}
+          {last && <div className="wb-note" style={{ marginTop: 10 }}>Last run: {last.scanned} rows · {last.created} new pros · {last.existing} already existed{last.skipped_old != null ? ' · ' + last.skipped_old + ' created before ' + String(last.cutoff || '').slice(0, 4) : ''}{last.skipped_closed ? ' · ' + last.skipped_closed + ' already closed' : ''} · {last.skipped_type} other record types · {last.flagged_os} need an OS.</div>}
           <div style={{ borderTop: '1px solid var(--border-light)', marginTop: 14, paddingTop: 12 }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>Clear out old cases</div>
-            <p className="muted small" style={{ margin: '4px 0 8px' }}>Removes unclaimed Inbox cases created before {s.sfdc_first_year || 'this year'}. Pros nobody has worked on are deleted along with their empty Drive folder; pros with any work stay and just leave the Inbox.</p>
+            <p className="muted small" style={{ margin: '4px 0 8px' }}>Removes unclaimed Inbox cases created before {s.sfdc_first_year || 'this year'} or already closed in Salesforce. Pros nobody has worked on are deleted along with their empty Drive folder; pros with any work stay and just leave the Inbox.</p>
             {!cleanup && <button className="btn" disabled={!!busy} onClick={findOld}><Icon name="search" size={13} /> {busy === 'find' ? 'Checking…' : 'Find old cases'}</button>}
             {cleanup && cleanup.plan && (
               <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
                 <div><strong>{cleanup.plan.remove.length}</strong> untouched pro{cleanup.plan.remove.length === 1 ? '' : 's'} to remove · <strong>{cleanup.plan.keep.length}</strong> with work to keep (they only leave the Inbox).</div>
+                {cleanup.plan.remove.length > 0 && <div className="small muted">Removing: {cleanup.plan.remove.slice(0, 30).map((k) => k.business_name + ' (' + k.org_id + (k.date_closed ? ', closed' : ', ' + k.created_date) + ')').join(', ')}{cleanup.plan.remove.length > 30 ? ', …' : ''}</div>}
                 {cleanup.plan.keep.length > 0 && <div className="small muted">Keeping: {cleanup.plan.keep.slice(0, 8).map((k) => k.business_name + ' (' + k.reason + ')').join(', ')}{cleanup.plan.keep.length > 8 ? ', …' : ''}</div>}
                 {cleanup.plan.remove.length + cleanup.plan.keep.length > 0 ? (
                   <div style={{ display: 'flex', gap: 8 }}>

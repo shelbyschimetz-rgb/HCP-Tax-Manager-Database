@@ -705,6 +705,30 @@ test('cleanup removes untouched pre-year Inbox cases, keeps worked ones, trashes
   assert.equal(gas.call('sfdcCleanupPreview', {}).remove.length, 0, 'second run has nothing left');
 });
 
+test('SFDC sync skips cases already closed on first sight; cleanup removes untouched closed Inbox items', () => {
+  const gas = fresh();
+  const header = ['Account Name', 'Case Owner', 'Org ID', 'Case Number', 'Service Time (Days)', 'Sub-Status Notes', 'DATE_TIME_OPENED', 'Date/Time Closed'];
+  const id = gas.addSpreadsheet('SFDC feed', [{ name: 'Report', data: [header,
+    ['Open Co', 'Cherrie Groves', '831', 'C831', 1, '', `11/18/${YR} 3:00 PM`, ''],
+    ['Closed Co', 'Cherrie Groves', '832', 'C832', 1, '', `7/1/${YR} 9:00 AM`, `7/20/${YR} 9:00 AM`],
+  ] }]);
+  gas.call('saveSettings', { settings: { sfdc_sheet_id: id } });
+  const s = gas.call('runSfdcSync', {});
+  assert.equal(s.created, 1);
+  assert.equal(s.skipped_closed, 1);
+  assert.deepEqual(gas.call('bootstrap', {}).inbox.map(q => q.org_id), ['831']);
+  // A closed case that is already in the Inbox (imported before this rule) is cleaned up
+  gas.ctx.Locks.withLock(() => gas.ctx.Sfdc.createFromCase(
+    { org_id: '833', business_name: 'Old Closed', case_owner: 'Cherrie Groves', case_number: 'C833', notes: '', created_date: YR + '-06-01', date_closed: `6/9/${YR} 9:00 AM`, record_type: '' },
+    { created: 0, created_ids: [], flagged_os: 0 }));
+  const plan = gas.call('sfdcCleanupPreview', {});
+  assert.deepEqual(plan.remove.map(r => r.org_id), ['833']);
+  assert.equal(gas.call('sfdcCleanup', {}).removed, 1);
+  const boot = gas.call('bootstrap', {});
+  assert.deepEqual(boot.inbox.map(q => q.org_id), ['831'], 'the open case stays in the Inbox');
+  assert.ok(!boot.pros.find(p => p.org_id === '833'));
+});
+
 function reviewProject(gas, org, extra = {}) {
   gas.call('createPro', { fields: { org_id: org, business_name: 'Review Co ' + org, assigned_advisor_email: ADV_A } });
   return gas.call('createProject', { fields: { org_id: org, filing_type: 'F1040_SCHC', tax_year: 2025, tax_preparer_email: PREP, pipeline_status: 'PREP', ...extra } }).project;
@@ -843,7 +867,7 @@ test('SFDC: reads the Tax OB Cases layout (UPPER_SNAKE headers) and picks the ta
   const id = gas.addSpreadsheet('Tax ACE SF Reports Refresh', [
     { name: 'Emails', data: [['x']], sheetId: 0 },
     { name: 'Tax OB Cases', sheetId: 98552997, data: [header,
-      ['Breathe Easy HVAC', 'Cherrie Groves', '952000', '2266806', '0.16', 'Multi-Product Onboarding', `9/18/${YR} 2:54 PM`, 'Tax Onboarding', `9/28/${YR} 2:17 PM`],
+      ['Breathe Easy HVAC', 'Cherrie Groves', '952000', '2266806', '0.16', 'Multi-Product Onboarding', `9/18/${YR} 2:54 PM`, 'Tax Onboarding', ''],
       ['Old Co', 'Cherrie Groves', '111', '1', '1', '', '3/1/2024 9:00 AM', 'Tax Onboarding', ''],
     ] },
   ]);
