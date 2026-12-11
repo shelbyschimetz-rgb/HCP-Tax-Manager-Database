@@ -556,6 +556,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
                 <SavedTick savedKey={'project:' + projectId} />
               </div>
               <div className="ph-meta" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="mono" title="Pro org ID">Org {p.org_id}</span><span>·</span>
                 <span className="mono">{p.project_id}</span><span>·</span>
                 <InlineEdit value={p.pipeline_status} type="select" options={enumOptions('PIPELINE_STATUS')} display={<Pill kind="pipeline" value={p.pipeline_status} />}
                   onSave={(v) => v && changeStage(p, v)} />
@@ -627,6 +628,7 @@ function ProjectOverview({ project }) {
         <Field label="Filing deadline">{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
         <Field label="Project start">{E('project_start_date', { type: 'date', mono: true, display: project.project_start_date ? fmtDue(project.project_start_date, true) : null })}</Field>
         <Field label="States covered">{E('states_covered')}</Field>
+        <Field label="Org ID"><span className="val mono">{project.org_id}</span></Field>
         <Field label="Project ID"><span className="val mono">{project.project_id}</span></Field>
       </FieldGroup>
       <FieldGroup title="Schedule & status">
