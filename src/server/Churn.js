@@ -14,7 +14,8 @@
  *     admins for each canceled pro. Confirming archives the pro and every return that
  *     isn't Complete (completed returns stay as history); "keep" dismisses it.
  *   - sends one-time Inbox notices for active retention cases and To Be Churned, to the
- *     pro's advisor and the people listed in Settings (not every admin).
+ *     pro's advisor and one visibility admin chosen in Settings (not every admin). They clear
+ *     on their own when the case is resolved.
  *   - withdraws pending cards whose cancellation no longer applies (e.g. saved since).
  * The ChurnLog tab remembers how many canceled cases each pro had when it was decided,
  * so a decision sticks until a NEW canceled case appears.
@@ -34,8 +35,8 @@ var Churn = {
       tab: getProp_(PROP.CHURN_TAB, DEFAULTS.CHURN_TAB),
       enabled: getProp_(PROP.CHURN_ENABLED) === 'true',
       tbc: getProp_(PROP.CHURN_TBC, 'true') !== 'false', // To Be Churned notices
-      // Heads-up notices go to the pro's advisor plus these people (comma-separated emails).
-      notice_emails: Churn.parseEmails_(getProp_(PROP.CHURN_NOTICE_EMAILS, '')),
+      // Heads-up notices go to the pro's advisor plus this one admin (for visibility).
+      notice_admin: String(getProp_(PROP.CHURN_NOTICE_ADMIN, '') || '').trim().toLowerCase(),
     };
   },
 
@@ -111,26 +112,40 @@ var Churn = {
   /** Canceled orgs from the report: [{ org_id, business_name, lost_cases }]. */
   read: function () { return Churn.readAll().confirm; },
 
-  /** "a@x.com, B@x.com" -> ['a@x.com', 'b@x.com'] (lower-cased, no repeats, junk dropped). */
-  parseEmails_: function (v) {
-    var out = [];
-    String(v || '').split(/[\s,;]+/).forEach(function (e) {
-      e = e.trim().toLowerCase();
-      if (/^[^@\s]+@[^@\s]+$/.test(e) && out.indexOf(e) < 0) out.push(e);
-    });
-    return out;
-  },
-
   /**
-   * Who gets a heads-up notice about a pro: its advisor plus the people listed in Settings
-   * (lower-cased emails, no repeats). Admins are NOT included unless listed; they still see
-   * every Confirm cancellation card.
+   * Who gets a heads-up notice about a pro: its advisor, plus the one admin chosen in Settings
+   * for visibility (if any). Other admins are NOT included; they still see every Confirm
+   * cancellation card.
    */
   recipients: function (pro) {
     var to = [];
     if (pro && pro.assigned_advisor_email) to.push(String(pro.assigned_advisor_email).toLowerCase());
-    Churn.config().notice_emails.forEach(function (e) { if (to.indexOf(e) < 0) to.push(e); });
+    var admin = Churn.config().notice_admin;
+    if (admin && to.indexOf(admin) < 0) to.push(admin);
     return to;
+  },
+
+  /**
+   * Heads-ups clear on their own when the case behind them is resolved: the pro is archived
+   * or kept, the case is no longer open / To Be Churned in the report (saved, or canceled and
+   * now a Confirm card), or the person is no longer meant to get it (e.g. the first send that
+   * went to every admin).
+   */
+  tidyNotices_: function (all) {
+    var open = {}, tbc = {};
+    all.retention.forEach(function (c) { open[c.org_id] = true; });
+    all.tbc.forEach(function (c) { tbc[c.org_id] = true; });
+    var cfg = Churn.config();
+    var cleared = 0;
+    Db.where('Notices', function (n) { return !n.dismissed_at; }).forEach(function (n) {
+      var pro = Db.get('Pros', n.org_id);
+      var live = pro && !pro.archived && Churn.recipients(pro).indexOf(String(n.recipient_email).toLowerCase()) >= 0 &&
+        (n.kind === 'RETENTION_OPEN' ? open[n.org_id] : n.kind === 'TBC' ? (cfg.tbc && tbc[n.org_id]) : true);
+      if (live) return;
+      Db.update('Notices', n.notice_id, { dismissed_at: nowIso_() });
+      cleared++;
+    });
+    return cleared;
   },
 
   /** What a run would do now. No writes. */
@@ -203,7 +218,7 @@ var Churn = {
     var p = Churn.plan();
     var todo = p.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'WITHDRAW' || a.action === 'NOTIFY'; });
     var t0 = Date.now();
-    var done = { asked: 0, withdrawn: 0, retention: 0, tbc: 0, deferred: 0 };
+    var done = { asked: 0, withdrawn: 0, retention: 0, tbc: 0, deferred: 0, cleared: 0 };
     var CHUNK = 10;
     for (var i = 0; i < todo.length; i += CHUNK) {
       if (Date.now() - t0 > 240000) { done.deferred += todo.length - i; break; }
@@ -238,8 +253,11 @@ var Churn = {
         });
       });
     }
+    if (!done.deferred) {
+      Locks.withLock(function () { done.cleared = Churn.tidyNotices_(Churn.readAll()); });
+    }
     var result = {
-      at: nowIso_(), canceled_in_report: p.canceled_in_report, asked: done.asked, withdrawn: done.withdrawn,
+      at: nowIso_(), notices_cleared: done.cleared, canceled_in_report: p.canceled_in_report, asked: done.asked, withdrawn: done.withdrawn,
       retention_notices: done.retention, tbc_notices: done.tbc, not_in_tax_manager: p.not_in_tax_manager, deferred: done.deferred,
     };
     setProp_(PROP.LAST_CHURN, JSON.stringify(result));
@@ -290,6 +308,7 @@ var Churn = {
         .forEach(function (x) { archivedReturns.push(Projects.archive(x.project_id, Churn.REASON)); });
       action = 'ARCHIVE';
     }
+    Notices.resolveOrg(r.org_id);
     Churn.logDecision_(r, action, archivedReturns.length, action === 'ARCHIVE' ? Churn.REASON : '');
     var review = Db.update('CancelReviews', id, { status: 'ARCHIVED', decided_by: me.email, decided_at: nowIso_() });
     return { review: review, pro: Db.get('Pros', r.org_id), projects: archivedReturns };
@@ -298,6 +317,7 @@ var Churn = {
   /** The advisor (or an admin) says the pro is NOT canceled: leave everything as is. */
   keep: function (id, me) {
     var r = Churn.openReview_(id, me);
+    Notices.resolveOrg(r.org_id);
     Churn.logDecision_(r, 'KEPT', 0, 'Kept by ' + me.email);
     Audit.log('PRO', r.org_id, 'Cancellation not confirmed, pro kept', 'churn', 'PENDING', 'KEPT');
     return { review: Db.update('CancelReviews', id, { status: 'KEPT', decided_by: me.email, decided_at: nowIso_() }) };

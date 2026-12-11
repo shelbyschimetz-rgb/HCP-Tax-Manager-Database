@@ -196,7 +196,7 @@ export function Settings() {
   const [syncResult, setSyncResult] = React.useState(null);
   const [cleanup, setCleanup] = React.useState(null);
   React.useEffect(() => {
-    api('getSettings').then((d) => { setS(d); setF({ sfdc_sheet_id: d.sfdc_sheet_id, sfdc_tab: d.sfdc_tab, drive_parent_id: d.drive_parent_id, email_domain: d.email_domain, timer_max_hours: d.timer_max_hours, export_sheet_id: (d.export && d.export.sheet_id) || '', churn_sheet_id: (d.churn && d.churn.sheet_id) || '', churn_notice_emails: (d.churn && d.churn.notice_emails) || '', feedback_email: d.feedback_email || '', digest_channel: (d.digest && d.digest.channel) || 'off', slack_token: '', ...gameForm(d.game) }); })
+    api('getSettings').then((d) => { setS(d); setF({ sfdc_sheet_id: d.sfdc_sheet_id, sfdc_tab: d.sfdc_tab, drive_parent_id: d.drive_parent_id, email_domain: d.email_domain, timer_max_hours: d.timer_max_hours, export_sheet_id: (d.export && d.export.sheet_id) || '', churn_sheet_id: (d.churn && d.churn.sheet_id) || '', churn_notice_admin: (d.churn && d.churn.notice_admin) || '', feedback_email: d.feedback_email || '', digest_channel: (d.digest && d.digest.channel) || 'off', slack_token: '', ...gameForm(d.game) }); })
       .catch((e) => setErr(e.message));
   }, []);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -349,6 +349,7 @@ function ChurnCard({ s, f, set, onSaved }) {
   const [result, setResult] = React.useState(null);
   const [busy, setBusy] = React.useState('');
   const pending = useStore((st) => st.cancelReviews);
+  const team = useStore((st) => st.team);
   const c = s.churn || {};
   async function preview() {
     setBusy('preview'); setResult(null);
@@ -376,9 +377,10 @@ function ChurnCard({ s, f, set, onSaved }) {
   async function setTbc(on) {
     try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { churn_tbc: on } } })); } catch (e) { /* toast */ }
   }
-  async function saveNoticeEmails() {
-    if ((f.churn_notice_emails || '') === (c.notice_emails || '')) return;
-    try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { churn_notice_emails: f.churn_notice_emails || '' } } })); toast('success', 'Heads-up recipients saved'); } catch (e) { /* toast */ }
+  async function saveNoticeAdmin(e) {
+    const v = e.target.value;
+    set('churn_notice_admin')(e);
+    try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { churn_notice_admin: v } } })); toast('success', 'Saved'); } catch (err) { /* toast */ }
   }
   const KIND = { CONFIRM: 'Canceled', RETENTION: 'Active retention', TBC: 'To Be Churned' };
   const sendable = plan ? plan.to_ask + plan.retention_notices + plan.tbc_notices + plan.to_withdraw : 0;
@@ -386,11 +388,15 @@ function ChurnCard({ s, f, set, onSaved }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Churned pros</h3>
-      <p className="muted small">Every morning (~5am) the check reads the retention report. <strong>Nothing is archived automatically.</strong> A pro whose latest case is <strong>Closed - Canceled</strong> (and not saved since) gets a <em>Confirm cancellation</em> card in the Inbox of their advisor and every admin (so admins can see cards that haven't been actioned); confirming archives the pro and their open returns, and "Not canceled, keep" dismisses it. Pros with an active retention case (New / In Progress) and pros marked To Be Churned get an information-only notice with no confirm button. Those notices go only to the pro's advisor and the people listed below, not to every admin. Each cancellation is raised once, so a decision sticks until a new canceled case appears.</p>
+      <p className="muted small">Every morning (~5am) the check reads the retention report. <strong>Nothing is archived automatically.</strong> A pro whose latest case is <strong>Closed - Canceled</strong> (and not saved since) gets a <em>Confirm cancellation</em> card in the Inbox of their advisor and every admin (so admins can see cards that haven't been actioned); confirming archives the pro and their open returns, and "Not canceled, keep" dismisses it. Pros with an active retention case (New / In Progress) and pros marked To Be Churned get an information-only notice with no confirm button. These notices go only to the pro's advisor and one admin you pick below, and they clear on their own when the case is closed. Each cancellation is raised once, so a decision sticks until a new canceled case appears.</p>
       <div className="wiz-field"><label className="lbl">Retention report link</label><input className="tm-input" value={f.churn_sheet_id || ''} onChange={set('churn_sheet_id')} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" />
         <span className="hint">Tab: {c.tab || 'Tax'}. Paste a link with #gid to pick a different tab.</span></div>
-      <div className="wiz-field"><label className="lbl">Also send heads-up notices to</label><input className="tm-input" value={f.churn_notice_emails || ''} onChange={set('churn_notice_emails')} onBlur={saveNoticeEmails} placeholder="first.last@housecallpro.com, …" />
-        <span className="hint">Besides each pro's advisor. Separate emails with commas. Leave empty to send heads-ups to advisors only. Applies to notices sent from now on.</span></div>
+      <div className="wiz-field"><label className="lbl">Admin who also sees heads-ups</label>
+        <select className="tm-input" value={f.churn_notice_admin || ''} onChange={saveNoticeAdmin}>
+          <option value="">None (advisors only)</option>
+          {team.filter((m) => m.active && m.roles.some((r) => r === 'ADMIN' || r === 'EXEC')).map((m) => <option key={m.email} value={m.email}>{m.name}</option>)}
+        </select>
+        <span className="hint">Heads-ups go to each pro's advisor and this one admin so you can see what's in motion. Other admins still see the Confirm cancellation cards.</span></div>
       <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 10px' }}>
         <input type="checkbox" checked={c.tbc !== false} onChange={(e) => setTbc(e.target.checked)} /> Send an information notice for pros marked <strong>To Be Churned</strong>
       </label>

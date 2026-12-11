@@ -1,7 +1,8 @@
 /**
  * Notices — short heads-up items that show in a person's Inbox (e.g. "this pro
  * canceled"). One row per notice, addressed to one person. The notice id is
- * built by the caller, so adding the same notice twice does nothing.
+ * built by the caller, so adding the same notice twice does nothing. Notices also clear on
+ * their own when the case is resolved (see Churn.tidyNotices_).
  */
 
 var Notices = {
@@ -20,7 +21,13 @@ var Notices = {
       .sort(function (a, b) { return (a.created_at || '') < (b.created_at || '') ? 1 : -1; });
   },
 
-  /** Only the person a notice is addressed to can dismiss it. */
+  /** Clear every open heads-up for a pro (its case was resolved). */
+  resolveOrg: function (orgId) {
+    Db.where('Notices', function (n) { return n.org_id === orgId && !n.dismissed_at; })
+      .forEach(function (n) { Db.update('Notices', n.notice_id, { dismissed_at: nowIso_() }); });
+  },
+
+  /** Only the person a notice is addressed to can dismiss ("Got it"). */
   dismiss: function (id) {
     var n = Db.get('Notices', id);
     if (!n || n.recipient_email !== Identity.currentEmail()) return null;
