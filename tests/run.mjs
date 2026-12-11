@@ -1104,6 +1104,65 @@ test('contest: points from on-time tasks and stage moves, team split, skin pref,
   assert.equal(gas.call('bootstrap', {}, PREP).config.game_enabled, false);
 });
 
+test('engagement specialist (ES): tasks go to ES, fall back to advisor, follow changes, copy to projects', () => {
+  const gas = fresh();
+  const ES1 = 'erin.es@housecallpro.com', ES2 = 'eli.es@housecallpro.com';
+  const idSheet = gas.spreadsheet().getSheetByName('Identity');
+  const h = idSheet.data[0];
+  [['Erin ES', ES1], ['Eli ES', ES2]].forEach(([name, email]) => idSheet.data.push(h.map(c => ({ name, email, active: 'TRUE', roles: 'ES', accepting_new: 'FALSE' })[c] ?? '')));
+  gas.ctx.Db.clearCache();
+  for (const [scope, anchor] of [['PRO', 'CLAIMED_AT'], ['PROJECT', 'PROJECT_START']]) {
+    gas.call('saveTemplate', { template: { scope, title: 'ES check-in ' + scope, section: scope === 'PRO' ? 'ADVISORY_WORK' : 'PREP', default_role: 'ES', due_anchor: anchor, offset_days: 3 } });
+  }
+  gas.call('publishTemplates', { scope: 'PRO', note: 'es' });
+  gas.call('publishTemplates', { scope: 'PROJECT', note: 'es' });
+  const esTask = (tasks, scope) => tasks.find(t => t.title === 'ES check-in ' + scope);
+
+  // blank ES -> falls back to the advisor
+  gas.call('createPro', { fields: { org_id: '9001', business_name: 'ES Fallback Co', assigned_advisor_email: ADV_A } });
+  gas.ctx.Tasks.materialize('PRO', gas.ctx.Db.get('Pros', '9001')); // normally happens when the OS claims the inbox case
+  let d = gas.call('getProDetail', { org_id: '9001' });
+  assert.equal(esTask(d.tasks, 'PRO').assignee_email, ADV_A);
+  assert.equal(esTask(d.tasks, 'PRO').assignee_role, 'ES');
+
+  // setting ES moves the open task off the advisor
+  gas.call('updatePro', { org_id: '9001', patch: { assigned_es_email: ES1 } });
+  d = gas.call('getProDetail', { org_id: '9001' });
+  assert.equal(d.pro.assigned_es_email, ES1);
+  assert.equal(esTask(d.tasks, 'PRO').assignee_email, ES1);
+
+  // new project copies the ES and routes ES tasks to them
+  const res = gas.call('createProject', { fields: { org_id: '9001', filing_type: 'F1040', tax_year: 2025 } });
+  assert.equal(res.project.es_email, ES1);
+  let pd = gas.call('getProjectDetail', { project_id: res.project.project_id });
+  assert.equal(esTask(pd.tasks, 'PROJECT').assignee_email, ES1);
+
+  // changing the ES re-assigns open tasks on the pro and its open projects
+  gas.call('updatePro', { org_id: '9001', patch: { assigned_es_email: ES2 } });
+  d = gas.call('getProDetail', { org_id: '9001' });
+  assert.equal(esTask(d.tasks, 'PRO').assignee_email, ES2);
+  pd = gas.call('getProjectDetail', { project_id: res.project.project_id });
+  assert.equal(pd.project.es_email, ES2);
+  assert.equal(esTask(pd.tasks, 'PROJECT').assignee_email, ES2);
+
+  // clearing the ES hands open ES tasks back to the advisor
+  gas.call('updatePro', { org_id: '9001', patch: { assigned_es_email: '' } });
+  d = gas.call('getProDetail', { org_id: '9001' });
+  assert.equal(esTask(d.tasks, 'PRO').assignee_email, ADV_A);
+  pd = gas.call('getProjectDetail', { project_id: res.project.project_id });
+  assert.equal(esTask(pd.tasks, 'PROJECT').assignee_email, ADV_A);
+
+  // with ES still blank, an advisor change carries the fallback tasks along
+  gas.call('updatePro', { org_id: '9001', patch: { assigned_advisor_email: ADV_B } });
+  d = gas.call('getProDetail', { org_id: '9001' });
+  assert.equal(esTask(d.tasks, 'PRO').assignee_email, ADV_B);
+
+  // ES tasks show up in the ES's My Tasks
+  gas.call('updatePro', { org_id: '9001', patch: { assigned_es_email: ES1 } });
+  const boot = gas.call('bootstrap', {}, ES1);
+  assert.ok(boot.myTasks.some(t => t.title === 'ES check-in PRO'));
+});
+
 /* ------------------------------------------------------------------ */
 
 let failed = 0;

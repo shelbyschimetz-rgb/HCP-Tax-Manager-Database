@@ -25,6 +25,7 @@ var Tasks = (function () {
       switch (role) {
         case 'ADVISOR': return rec.assigned_advisor_email || '';
         case 'OS': return rec.assigned_os_email || '';
+        case 'ES': return rec.assigned_es_email || rec.assigned_advisor_email || ''; // blank ES → the pro's advisor
         case 'BK': case 'BK_LEAD': case 'BK_TEAM_LEAD': return rec.bk_lead_email || '';
         default: return '';
       }
@@ -34,6 +35,8 @@ var Tasks = (function () {
       case 'PREPARER': return rec.tax_preparer_email || '';
       case 'PEER_REVIEWER': return rec.peer_reviewer_email || '';
       case 'OS': return rec.os_email || (pro && pro.assigned_os_email) || '';
+      // ES → project ES → pro ES → project advisor → pro advisor (never left unassigned if an advisor exists)
+      case 'ES': return rec.es_email || (pro && pro.assigned_es_email) || rec.tax_advisor_email || (pro && pro.assigned_advisor_email) || '';
       case 'BK': case 'BK_LEAD': case 'BK_TEAM_LEAD': return (pro && pro.bk_lead_email) || '';
       default: return '';
     }
@@ -279,7 +282,7 @@ var Tasks = (function () {
   }
 
   return {
-    forEntity: forEntity, materialize: materialize, reanchor: reanchor, fillRoleAssignees: fillRoleAssignees, reassignRole: reassignRole,
+    forEntity: forEntity, roleAssignee: roleAssignee, materialize: materialize, reanchor: reanchor, fillRoleAssignees: fillRoleAssignees, reassignRole: reassignRole,
     setStatus: setStatus, create: create, update: update, remove: remove, toggleChecklist: toggleChecklist,
     progressIndex: progressIndex, computeDue: computeDue,
   };

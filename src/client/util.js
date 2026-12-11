@@ -18,7 +18,7 @@ export function label(kind, value) {
 }
 
 export const ROLE_LABELS = {
-  ADVISOR: 'Advisor', PREPARER: 'Preparer', PEER_REVIEWER: 'Peer Reviewer', OS: 'OS', BK: 'BK', BK_LEAD: 'BK Lead',
+  ADVISOR: 'Advisor', PREPARER: 'Preparer', PEER_REVIEWER: 'Peer Reviewer', OS: 'OS', ES: 'ES', BK: 'BK', BK_LEAD: 'BK Lead',
   BK_TEAM_LEAD: 'BK Team Lead', EXEC: 'Exec', ADMIN: 'Admin',
 };
 

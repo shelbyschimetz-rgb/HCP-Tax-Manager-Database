@@ -3,7 +3,7 @@
  *
  * The roster lives in the "Identity" tab: Name | Email | Active | Roles |
  * Accepting new | Color. Roles is a comma-separated list (ADVISOR, PREPARER,
- * PEER_REVIEWER, OS, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN).
+ * PEER_REVIEWER, OS, ES, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN).
  */
 
 var AVATAR_COLORS = ['#0E6FBE', '#00A344', '#623CC9', '#D81B60', '#F4A300', '#0D47A1', '#00838F', '#8D6E63', '#5E35B1', '#C2185B'];

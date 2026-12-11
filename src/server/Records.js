@@ -67,7 +67,10 @@ var Pros = {
     Object.keys(PRO_ROLES).forEach(function (k) {
       if (k in clean) tasks = tasks.concat(Tasks.reassignRole('PRO', orgId, PRO_ROLES[k], before[k], next[k]));
     });
-    if (['assigned_advisor_email', 'assigned_os_email', 'bk_lead_email'].some(function (k) { return k in clean; })) {
+    // ES tasks follow the effective ES (the ES, else the advisor), so they also move when the advisor changes while ES is blank.
+    var esFrom = Tasks.roleAssignee('ES', 'PRO', before), esTo = Tasks.roleAssignee('ES', 'PRO', next);
+    if (esFrom !== esTo) tasks = tasks.concat(Tasks.reassignRole('PRO', orgId, ['ES'], esFrom, esTo));
+    if (['assigned_advisor_email', 'assigned_os_email', 'assigned_es_email', 'bk_lead_email'].some(function (k) { return k in clean; })) {
       tasks = tasks.concat(Tasks.fillRoleAssignees('PRO', next));
     }
     // A new advisor takes over the pro's open returns that the old advisor held (or that had none).
@@ -79,6 +82,19 @@ var Pros = {
         var r = Projects.update(p.project_id, { tax_advisor_email: next.assigned_advisor_email });
         projects.push(r.project);
         tasks = tasks.concat(r.tasks);
+      });
+    }
+    // Like the advisor: a new ES takes over the pro's open returns that the old ES held (or that had none).
+    var esBefore = before.assigned_es_email || '';
+    if ('assigned_es_email' in clean && (next.assigned_es_email || '') !== esBefore) {
+      Db.where('Projects', function (p) {
+        return p.org_id === orgId && !p.archived && p.pipeline_status !== 'COMPLETE' && (!p.es_email || p.es_email === esBefore);
+      }).forEach(function (p) {
+        var oldWho = Tasks.roleAssignee('ES', 'PROJECT', p, before);
+        var r = Projects.update(p.project_id, { es_email: next.assigned_es_email || '' });
+        var newWho = Tasks.roleAssignee('ES', 'PROJECT', r.project, next);
+        projects.push(r.project);
+        tasks = tasks.concat(r.tasks, oldWho !== newWho ? Tasks.reassignRole('PROJECT', p.project_id, ['ES'], oldWho, newWho) : []);
       });
     }
     return { pro: next, tasks: tasks, projects: projects };
@@ -132,6 +148,7 @@ var Projects = {
       project_start_date: p.project_start_date || todayIso_(),
       tax_advisor_email: pro.assigned_advisor_email || '',
       os_email: pro.assigned_os_email || '',
+      es_email: pro.assigned_es_email || '',
       complexity: opts.noDefaults ? '' : 'MED',
       states_covered: pro.state || '',
       extension_needed: false,
@@ -185,7 +202,12 @@ var Projects = {
     Object.keys(PROJECT_ROLES).forEach(function (k) {
       if (k in clean) tasks = tasks.concat(Tasks.reassignRole('PROJECT', projectId, PROJECT_ROLES[k], before[k], next[k]));
     });
-    if (['tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email'].some(function (k) { return k in clean; })) {
+    if (['tax_advisor_email', 'es_email'].some(function (k) { return k in clean; })) {
+      var proRec = Db.get('Pros', next.org_id);
+      var pEsFrom = Tasks.roleAssignee('ES', 'PROJECT', before, proRec), pEsTo = Tasks.roleAssignee('ES', 'PROJECT', next, proRec);
+      if (pEsFrom !== pEsTo) tasks = tasks.concat(Tasks.reassignRole('PROJECT', projectId, ['ES'], pEsFrom, pEsTo));
+    }
+    if (['tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email', 'es_email'].some(function (k) { return k in clean; })) {
       tasks = tasks.concat(Tasks.fillRoleAssignees('PROJECT', next));
     }
     return { project: next, tasks: tasks };
