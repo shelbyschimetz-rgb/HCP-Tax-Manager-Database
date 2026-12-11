@@ -18,9 +18,9 @@ export function Home() {
   const open = myTasks.filter((t) => t.status !== 'DONE');
   const overdue = open.filter((t) => dueClass(t.due_date) === 'overdue');
   const dueToday = open.filter((t) => dueClass(t.due_date) === 'today');
-  const myProjects = projects.filter((p) => !p.archived && p.pipeline_status !== 'COMPLETE' && [p.tax_advisor_email, p.tax_preparer_email, p.peer_reviewer_email, p.os_email].includes(user.email));
+  const myProjects = projects.filter((p) => !p.archived && p.pipeline_status !== 'COMPLETE' && [p.tax_advisor_email, p.tax_preparer_email, p.peer_reviewer_email, p.os_email, p.es_email].includes(user.email));
   const newThisWeek = myProjects.filter((p) => p.created_at && daysFromToday(String(p.created_at).slice(0, 10)) >= -7).length;
-  const myPros = pros.filter((p) => !p.archived && [p.assigned_advisor_email, p.assigned_os_email, p.bk_lead_email].includes(user.email));
+  const myPros = pros.filter((p) => !p.archived && [p.assigned_advisor_email, p.assigned_os_email, p.assigned_es_email, p.bk_lead_email].includes(user.email));
   const visited = ((prefs.recently_visited || {}).pros || []).map((id) => pros.find((p) => p.org_id === id)).filter(Boolean);
   const side = myPros.length ? { title: 'My pros', list: myPros.slice(0, 5) } : { title: 'Recently visited', list: visited.slice(0, 5) };
   const next = open.slice().sort((a, b) => (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1).slice(0, 6);
@@ -373,7 +373,7 @@ function TemplateEditor({ scope, t, sections, templates, onClose, onSave }) {
   const [f, setF] = React.useState({ ...t, checklistText: (t.checklist || []).map((c) => (typeof c === 'string' ? c : c.label)).join('\n') });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const anchors = scope === 'PRO' ? ['CLAIMED_AT', 'NONE'] : ['PROJECT_START', 'FILING_DEADLINE', 'EFILE_DATE', 'NONE'];
-  const roles = scope === 'PRO' ? ['OS', 'ADVISOR', 'BK_LEAD'] : ['PREPARER', 'ADVISOR', 'PEER_REVIEWER', 'OS', 'BK'];
+  const roles = scope === 'PRO' ? ['OS', 'ES', 'ADVISOR', 'BK_LEAD'] : ['PREPARER', 'ADVISOR', 'PEER_REVIEWER', 'OS', 'ES', 'BK'];
   const parents = templates.filter((x) => !x.parent_template_id && x.template_id !== t.template_id && x.section === f.section);
   function submit() {
     const out = {

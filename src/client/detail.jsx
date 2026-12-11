@@ -200,6 +200,7 @@ function ProOverview({ pro }) {
       <FieldGroup title="Assignments">
         <Field label="Tax advisor">{E('assigned_advisor_email', { type: 'person', display: pro.assigned_advisor_email ? <Person email={pro.assigned_advisor_email} /> : null })}</Field>
         <Field label="Onboarding specialist">{E('assigned_os_email', { type: 'person', display: pro.assigned_os_email ? <Person email={pro.assigned_os_email} /> : null })}</Field>
+        <Field label="Engagement specialist">{E('assigned_es_email', { type: 'person', display: pro.assigned_es_email ? <Person email={pro.assigned_es_email} /> : null })}</Field>
         <Field label="BK lead">{E('bk_lead_email', { type: 'person', display: pro.bk_lead_email ? <Person email={pro.bk_lead_email} /> : null })}</Field>
       </FieldGroup>
       <FieldGroup title="Owners" defaultOpen={false}>
@@ -259,6 +260,7 @@ function ProSideMeta({ pro, projects }) {
         <div className="field"><span className="lbl">Status</span><span className="val"><Pill kind="lifecycle" value={pro.lifecycle_status} /></span></div>
         <div className="field"><span className="lbl">Advisor</span><span className="val"><AssignSelect value={pro.assigned_advisor_email} roles={['ADVISOR']} onChange={(v) => changeProPerson(pro, 'assigned_advisor_email', v, 'advisor')} /></span></div>
         <div className="field"><span className="lbl">OS</span><span className="val"><AssignSelect value={pro.assigned_os_email} roles={['OS']} fallback={pro.needs_os_assignment ? 'Needs assignment' : 'Unassigned'} onChange={(v) => changeProPerson(pro, 'assigned_os_email', v, 'onboarding specialist')} /></span></div>
+        <div className="field"><span className="lbl">ES</span><span className="val"><AssignSelect value={pro.assigned_es_email} roles={['ES']} fallback="Unassigned (advisor covers)" onChange={(v) => changeProPerson(pro, 'assigned_es_email', v, 'engagement specialist')} /></span></div>
         <div className="field"><span className="lbl">BK lead</span><span className="val"><AssignSelect value={pro.bk_lead_email} roles={['BK', 'BK_LEAD', 'BK_TEAM_LEAD']} onChange={(v) => changeProPerson(pro, 'bk_lead_email', v, 'BK lead')} /></span></div>
         <div className="field"><span className="lbl">Entity</span><span className={'val' + (pro.entity_type ? '' : ' empty')}>{label('ENTITY_TYPE', pro.entity_type) || '—'}</span></div>
         <div className="field"><span className="lbl">State</span><span className={'val' + (pro.state ? '' : ' empty')}>{pro.state || '—'}</span></div>
@@ -639,6 +641,7 @@ function ProjectOverview({ project }) {
         <Field label="Tax preparer">{person('tax_preparer_email')}</Field>
         <Field label="Peer reviewer">{person('peer_reviewer_email')}</Field>
         <Field label="OS">{person('os_email')}</Field>
+        <Field label="ES">{person('es_email')}</Field>
       </FieldGroup>
       <FieldGroup title="Coverage & complexity" defaultOpen={false}>
         <Field label="Complexity">{E('complexity', { type: 'select', options: [{ value: 'LOW', label: 'Low' }, { value: 'MED', label: 'Medium' }, { value: 'HIGH', label: 'High' }] })}</Field>
@@ -667,6 +670,7 @@ function ProjectSideMeta({ project, pro }) {
         <div className="field"><span className="lbl">Advisor</span><span className="val"><AssignSelect value={project.tax_advisor_email} roles={['ADVISOR']} onChange={(v) => updateProject(project, { tax_advisor_email: v }, 'advisor').then(() => toast('success', 'Advisor changed. Their open tasks on this return moved too.')).catch(() => {})} /></span></div>
         <div className="field"><span className="lbl">Preparer</span><span className="val"><AssignSelect value={project.tax_preparer_email} roles={['PREPARER', 'ADVISOR']} onChange={(v) => updateProject(project, { tax_preparer_email: v }, 'preparer').catch(() => {})} /></span></div>
         <div className="field"><span className="lbl">Peer reviewer</span><span className="val"><AssignSelect value={project.peer_reviewer_email} roles={['PEER_REVIEWER', 'ADVISOR']} onChange={(v) => updateProject(project, { peer_reviewer_email: v }, 'peer reviewer').catch(() => {})} /></span></div>
+        <div className="field"><span className="lbl">ES</span><span className="val"><AssignSelect value={project.es_email} roles={['ES']} fallback="Unassigned (advisor covers)" onChange={(v) => updateProject(project, { es_email: v }, 'engagement specialist').catch(() => {})} /></span></div>
         <div className="field"><span className="lbl">Progress</span><span className="val" style={{ flex: 1 }}><ProgressBar pct={project.progress} /></span></div>
         <div style={{ marginTop: 12, borderTop: '1px solid var(--grey-100)', paddingTop: 12 }}>
           <div className="muted small">Drive folder</div>

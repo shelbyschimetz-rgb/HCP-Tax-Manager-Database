@@ -34,7 +34,7 @@ const LEADS = {
   A0: 'Attach the OS onboarding workbook. We read the General, Sole Prop, and Entity tabs and map the values into the right fields — you review before anything is applied.',
   A1: 'Confirm what came in from Salesforce and the workbook. Every field saves when you leave it.',
   A2: 'Add the legal owners. Ownership % must sum to 100 for S-Corp or Partnership.',
-  A3: 'Pick the advisor, OS, and BK lead for this pro. These drive task assignment when templates materialize.',
+  A3: 'Pick the advisor, OS, ES, and BK lead for this pro. These drive task assignment when templates materialize.',
   A4: 'Capture how the books look today before the IAC call.',
   A5: 'Create the per-org folder under the HCP Tax shared drive. Safe to re-run.',
   B1: 'Answers save when you leave each field. Earlier answers are preserved via the is_current flag.',
@@ -312,6 +312,9 @@ function AssignmentStep({ pro, loads, suggested }) {
       <div className="wiz-row">
         <ProField pro={pro} field="assigned_os_email" label="Onboarding specialist" type="person" hint={pro.needs_os_assignment ? 'Salesforce case owner didn\'t match the roster — pick the OS.' : ''} />
         <ProField pro={pro} field="bk_lead_email" label="BK lead" type="person" />
+      </div>
+      <div className="wiz-row">
+        <ProField pro={pro} field="assigned_es_email" label="Engagement specialist" type="person" hint="Optional. If blank, ES tasks go to the advisor." />
       </div>
     </>
   );

@@ -301,7 +301,7 @@ export function ProsList() {
     const base = uv ? uv.base : id;
     return (r) => {
       if (r.archived) return false;
-      if (base === 'my') return r.assigned_advisor_email === me || r.assigned_os_email === me || r.bk_lead_email === me;
+      if (base === 'my') return r.assigned_advisor_email === me || r.assigned_os_email === me || r.assigned_es_email === me || r.bk_lead_email === me;
       if (base === 'risk') return r.at_risk;
       if (base === 'onb') return ['CLOSED_WON', 'ONBOARDING_SCHEDULED'].includes(r.lifecycle_status);
       return true;
@@ -417,7 +417,7 @@ export function ProjectsList() {
     const base = uv ? uv.base : savedView;
     return all.filter((r) => {
       if (r.archived) return false;
-      if (base === 'my') return [r.tax_advisor_email, r.tax_preparer_email, r.peer_reviewer_email, r.os_email].includes(me);
+      if (base === 'my') return [r.tax_advisor_email, r.tax_preparer_email, r.peer_reviewer_email, r.os_email, r.es_email].includes(me);
       if (base === 'sched-c') return r.filing_type === 'F1040_SCHC';
       if (base === 'open') return r.pipeline_status !== 'COMPLETE';
       if (base === 'qa') return r.pipeline_status === 'QA';
@@ -548,7 +548,7 @@ function PeopleSelect({ value, onChange, roles, placeholder = 'Unassigned' }) {
 export { PeopleSelect };
 
 export function NewProModal({ onClose, onCreated }) {
-  const [f, setF] = React.useState({ org_id: '', business_name: '', dba: '', vertical: '', state: '', entity_type: '', assigned_advisor_email: '', assigned_os_email: '', lifecycle_status: 'CLOSED_WON' });
+  const [f, setF] = React.useState({ org_id: '', business_name: '', dba: '', vertical: '', state: '', entity_type: '', assigned_advisor_email: '', assigned_os_email: '', assigned_es_email: '', lifecycle_status: 'CLOSED_WON' });
   const [busy, setBusy] = React.useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e && e.target ? e.target.value : e });
   const [tried, setTried] = React.useState(false);
@@ -589,6 +589,9 @@ export function NewProModal({ onClose, onCreated }) {
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Tax advisor</label><PeopleSelect value={f.assigned_advisor_email} onChange={set('assigned_advisor_email')} roles={['ADVISOR']} placeholder="Auto — least-loaded advisor" /></div>
         <div className="wiz-field"><label className="lbl">Onboarding specialist</label><PeopleSelect value={f.assigned_os_email} onChange={set('assigned_os_email')} roles={['OS']} /></div>
+      </div>
+      <div className="wiz-row">
+        <div className="wiz-field"><label className="lbl">Engagement specialist</label><PeopleSelect value={f.assigned_es_email} onChange={set('assigned_es_email')} roles={['ES']} placeholder="Optional — advisor covers if blank" /></div>
       </div>
       <div className="wiz-field"><label className="lbl">Lifecycle</label>
         <select className="tm-input" value={f.lifecycle_status} onChange={set('lifecycle_status')}>{enumOptions('LIFECYCLE_STATUS').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>

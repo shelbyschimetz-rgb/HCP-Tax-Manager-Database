@@ -334,7 +334,7 @@ export function Settings() {
       <div className="det-card" style={{ padding: 20, marginTop: 16 }}>
         <h3 className="tm-h3">Team roster</h3>
         <p className="muted small" style={{ marginBottom: 0 }}>
-          Add people in the <strong>Identity</strong> tab of the database sheet: Name · Email · Active (TRUE/FALSE) · Roles (comma-separated: ADVISOR, PREPARER, PEER_REVIEWER, OS, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN) · Accepting new (advisors) · Color (optional hex). Changes apply on the next page load.
+          Add people in the <strong>Identity</strong> tab of the database sheet: Name · Email · Active (TRUE/FALSE) · Roles (comma-separated: ADVISOR, PREPARER, PEER_REVIEWER, OS, ES, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN) · Accepting new (advisors) · Color (optional hex). Changes apply on the next page load.
         </p>
         <p className="muted small">App URL: <span className="mono">{s.url}</span></p>
       </div>

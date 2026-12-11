@@ -55,7 +55,7 @@ You need a Google Workspace account on the `housecallpro.com` domain and Node.js
    |---|---|---|---|---|---|
    | Jane Doe | jane.doe@housecallpro.com | TRUE | ADVISOR,PREPARER | TRUE | |
 
-   Roles (comma-separated): `ADVISOR, PREPARER, PEER_REVIEWER, OS, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN`. EXEC/ADMIN can edit templates, change settings, and run imports. `accepting_new = FALSE` takes an advisor out of the round-robin.
+   Roles (comma-separated): `ADVISOR, PREPARER, PEER_REVIEWER, OS, ES, BK, BK_LEAD, BK_TEAM_LEAD, EXEC, ADMIN`. EXEC/ADMIN can edit templates, change settings, and run imports. `accepting_new = FALSE` takes an advisor out of the round-robin.
 
 8. **Connect the integrations.** In the app, go to **Settings** (visible to EXEC/ADMIN):
    - **Salesforce feed:** paste the URL of the "New Tax Onboarding Cases" sheet. The deploying account needs view access. Click **Sync now** to test.

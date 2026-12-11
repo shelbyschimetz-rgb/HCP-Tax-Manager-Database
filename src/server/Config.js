@@ -61,7 +61,7 @@ var SCHEMA = {
       'org_id', 'business_name', 'dba', 'vertical', 'state', 'time_zone', 'year_started',
       'scope_start_date', 'entity_type', 'lifecycle_status',
       'assigned_advisor_email', 'advisor_assigned_at', 'assigned_os_email', 'needs_os_assignment',
-      'bk_lead_email', 'payroll_servicer',
+      'assigned_es_email', 'bk_lead_email', 'payroll_servicer',
     ].concat(ownerCols_(1), ownerCols_(2), ownerCols_(3), [
       'doc_collection_status', 'books_with_hcp', 'prior_books_status', 'books_access', 'inha_remarks',
       'at_risk', 'at_risk_reason', 'last_advisor_touchpoint', 'last_filing_year',
@@ -79,7 +79,7 @@ var SCHEMA = {
     cols: [
       'project_id', 'org_id', 'filing_type', 'tax_year', 'pipeline_status', 'blocker_reason',
       'filing_deadline', 'project_start_date', 'efile_date', 'extension_needed', 'extension_filed',
-      'tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email',
+      'tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email', 'es_email',
       'complexity', 'states_covered', 'tax_risk_level', 'books_status', 'billing_kind', 'add_ons',
       'stage_changed_at', 'source_ref',
     ].concat(ARCHIVE_COLS, AUDIT_COLS),
@@ -196,7 +196,7 @@ var ENUMS = {
   ENTITY_TYPE: ['SOLE_PROP_SCHED_C', 'PARTNERSHIP', 'S_CORP', 'C_CORP'],
   DOC_COLLECTION_STATUS: ['WAITING', 'PARTIAL', 'RECEIVED'],
   TASK_STATUS: ['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED', 'DONE', 'SKIPPED'],
-  ROLE: ['ADVISOR', 'PREPARER', 'PEER_REVIEWER', 'OS', 'BK', 'BK_LEAD', 'BK_TEAM_LEAD', 'EXEC', 'ADMIN'],
+  ROLE: ['ADVISOR', 'PREPARER', 'PEER_REVIEWER', 'OS', 'ES', 'BK', 'BK_LEAD', 'BK_TEAM_LEAD', 'EXEC', 'ADMIN'],
   COMPLEXITY: ['LOW', 'MED', 'HIGH'],
   DUE_ANCHOR: ['CLAIMED_AT', 'PROJECT_START', 'FILING_DEADLINE', 'EFILE_DATE', 'NONE'],
   PEER_REVIEW_STATUS: ['SUBMITTED', 'IN_REVIEW', 'REWORK', 'COMPLETE', 'CANCELLED'],
