@@ -1238,6 +1238,78 @@ test('engagement specialist (ES): tasks go to ES, fall back to advisor, follow c
   assert.ok(boot.myTasks.some(t => t.title === 'ES check-in PRO'));
 });
 
+test('bookkeeper reassign: one-time move of unassigned BK tasks to ES / advisor, audited, idempotent', () => {
+  const gas = fresh();
+  const ES1 = 'erin.es@housecallpro.com';
+  const idSheet = gas.spreadsheet().getSheetByName('Identity');
+  const h = idSheet.data[0];
+  idSheet.data.push(h.map(c => ({ name: 'Erin ES', email: ES1, active: 'TRUE', roles: 'ES', accepting_new: 'FALSE' })[c] ?? ''));
+  gas.ctx.Db.clearCache();
+  gas.call('createPro', { fields: { org_id: '7001', business_name: 'BK Co', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '7002', business_name: 'Archived Co', assigned_advisor_email: ADV_B } });
+  const p1 = gas.call('createProject', { fields: { org_id: '7001', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  const p2 = gas.call('createProject', { fields: { org_id: '7002', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  // templates: one ES task, one advisor task, both created as old BK-role tasks
+  const esT = gas.call('saveTemplate', { template: { scope: 'PROJECT', title: 'BK es-task', section: 'DOC_GATHERING', default_role: 'ES', due_anchor: 'PROJECT_START', offset_days: 1 } });
+  const advT = gas.call('saveTemplate', { template: { scope: 'PROJECT', title: 'BK adv-task', section: 'DOC_GATHERING', default_role: 'ADVISOR', due_anchor: 'PROJECT_START', offset_days: 1 } });
+  const mk = (proj, tp, over = {}) => gas.ctx.Db.insert('Tasks', Object.assign({
+    task_id: gas.ctx.uid_('T'), entity_type: 'PROJECT', entity_id: proj, section: 'DOC_GATHERING', title: tp.title, assignee_email: '', assignee_role: 'BK',
+    status: 'NOT_STARTED', sort_order: 99, template_id: tp.template_id }, over));
+  const a = mk(p1.project_id, esT), b = mk(p1.project_id, advT);
+  const done = mk(p1.project_id, esT, { status: 'DONE' });
+  const mine = mk(p1.project_id, esT, { assignee_email: PREP });
+  const orphan = mk(p1.project_id, { title: 'No template', template_id: '' });
+  const arch = mk(p2.project_id, advT);
+  gas.call('archiveProject', { project_id: p2.project_id, reason: 'test' });
+
+  assert.equal(gas.raw('bkReassignPreview', {}, ADV_A).code, 'FORBIDDEN');
+  const pv = gas.call('bkReassignPreview', {});
+  assert.equal(pv.count, 2);
+  assert.equal(pv.by_role.ES, 1);
+  assert.equal(pv.by_role.ADVISOR, 1);
+  assert.equal(pv.skipped.no_template, 1);
+  assert.ok(pv.skipped.archived >= 1);
+
+  const r = gas.call('bkReassign', {});
+  assert.equal(r.changed, 2);
+  assert.equal(r.remaining, 0);
+  const row = id => gas.ctx.Db.get('Tasks', id);
+  assert.equal(row(a.task_id).assignee_role, 'ES');
+  assert.equal(row(a.task_id).assignee_email, ES1);
+  assert.equal(row(b.task_id).assignee_role, 'ADVISOR');
+  assert.equal(row(b.task_id).assignee_email, ADV_A);
+  assert.equal(row(done.task_id).assignee_role, 'BK', 'done tasks untouched');
+  assert.equal(row(mine.task_id).assignee_email, PREP, 'already-assigned tasks untouched');
+  assert.ok(!row(orphan.task_id).assignee_email);
+  assert.equal(row(arch.task_id).assignee_role, 'BK');
+  assert.equal(gas.ctx.Db.list('AuditLog').filter(x => /Reassigned bookkeeper task/.test(x.action)).length, 2);
+  // idempotent
+  assert.equal(gas.call('bkReassignPreview', {}).count, 0);
+  assert.equal(gas.call('bkReassign', {}).changed, 0);
+});
+
+test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro field is opt-in', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '7101', business_name: 'No ES Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '7101', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  const tp = gas.call('saveTemplate', { template: { scope: 'PROJECT', title: 'BK es-task', section: 'DOC_GATHERING', default_role: 'ES', due_anchor: 'PROJECT_START', offset_days: 1 } });
+  const t = gas.ctx.Db.insert('Tasks', { task_id: gas.ctx.uid_('T'), entity_type: 'PROJECT', entity_id: p.project_id, section: 'DOC_GATHERING', title: tp.title, assignee_email: '', assignee_role: 'BK', status: 'NOT_STARTED', sort_order: 99, template_id: tp.template_id });
+  let pv = gas.call('bkReassignPreview', {});
+  assert.equal(pv.count, 0);
+  assert.equal(pv.held_es, 1);
+  const idSheet = gas.spreadsheet().getSheetByName('Identity');
+  const h = idSheet.data[0];
+  idSheet.data.push(h.map(c => ({ name: 'Erin ES', email: 'erin.es@housecallpro.com', active: 'TRUE', roles: 'ES' })[c] ?? ''));
+  gas.ctx.Db.clearCache();
+  pv = gas.call('bkReassignPreview', { setProFields: true });
+  assert.equal(pv.count, 1);
+  assert.equal(pv.pros_to_set, 1);
+  const r = gas.call('bkReassign', { setProFields: true });
+  assert.equal(r.pros_set, 1);
+  assert.equal(gas.ctx.Db.get('Pros', '7101').assigned_es_email, 'erin.es@housecallpro.com');
+  assert.equal(gas.ctx.Db.get('Tasks', t.task_id).assignee_email, 'erin.es@housecallpro.com');
+});
+
 /* ------------------------------------------------------------------ */
 
 let failed = 0;
