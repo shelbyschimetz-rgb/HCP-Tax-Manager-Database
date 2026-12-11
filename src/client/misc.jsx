@@ -170,7 +170,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
         <span className="count">{items.length}</span>
       </div>
       {open && items.length > 0 && (
-        <div className="tk-row" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(280px, 1fr) 90px 110px', gap: '10px', minHeight: 0, padding: '4px 16px', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg-secondary)', cursor: 'default' }}>
+        <div className="tk-row" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(320px, 1.3fr) 90px 110px', gap: '10px', minHeight: 0, padding: '4px 16px', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg-secondary)', cursor: 'default' }}>
           <span />
           <span>Task</span>
           <span>Pro · project · where it stands</span>
@@ -180,7 +180,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
       )}
       {open && items.length > 0 && items.map((t) => (
         <div key={t.task_id} className={'tk-row' + (t.status === 'DONE' ? ' done' : '')}
-          style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(280px, 1fr) 90px 110px', gap: '10px' }}
+          style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(320px, 1.3fr) 90px 110px', gap: '10px', height: 'auto', minHeight: 38, padding: '7px 12px 7px 14px' }}
           onClick={() => openTaskParent(t)}>
           <span className="expand" />
           <span className="tk-title">
@@ -192,7 +192,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
             {t.blocked_count > 0 && <span className="badge-blocked">blocked by {t.blocked_count}</span>}
           </span>
           <span style={{ fontSize: 12, color: 'var(--fg-secondary)', minWidth: 0 }}>
-            <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span title={t.biz + ' · ' + (t.entity_type === 'PROJECT' ? t.context + ' · ' : '') + sectionLabel(t.section)} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
               <strong style={{ color: 'var(--fg-primary, inherit)' }}>{t.biz}</strong> <span className="muted">· {t.org_id ? <span className="mono" title="Pro org ID" style={{ userSelect: 'all' }}>Org {t.org_id}</span> : null}{t.org_id ? ' · ' : ''}{t.entity_type === 'PROJECT' ? t.context + ' · ' : ''}{sectionLabel(t.section)}</span>
             </span>
             {t.entity_type === 'PROJECT' && t.stage && <ProjectContext t={t} />}
