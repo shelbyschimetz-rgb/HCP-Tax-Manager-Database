@@ -240,6 +240,48 @@ var Db = (function () {
     return strip(next);
   }
 
+  /**
+   * Bulk version of update(): `patches` is { key: patch }. Applies every patch
+   * to the cached rows and writes the touched span of rows in one call, so a
+   * reset of thousands of tasks takes seconds instead of minutes. No version
+   * check; every changed row still bumps row_version and gets stamped.
+   */
+  function updateMany(table, patches) {
+    var schema = SCHEMA[table];
+    var t = load(table);
+    var keys = Object.keys(patches).filter(function (k) { return t.index[k] != null; });
+    if (!keys.length) return [];
+    var versioned = schema.cols.indexOf('row_version') >= 0;
+    var minRow = Infinity, maxRow = 0;
+    keys.forEach(function (k) {
+      var row = t.rows[t.index[k]].__row;
+      if (row < minRow) minRow = row;
+      if (row > maxRow) maxRow = row;
+    });
+    var raw = t.sh.getRange(minRow, 1, maxRow - minRow + 1, t.header.length).getValues();
+    var out = [];
+    keys.forEach(function (k) {
+      var i = t.index[k];
+      var cur = t.rows[i];
+      var next = {};
+      for (var c in cur) next[c] = cur[c];
+      var patch = patches[k];
+      for (var p in patch) {
+        if (p === schema.key || p === '__row' || p === 'row_version') continue;
+        if (schema.cols.indexOf(p) >= 0) next[p] = patch[p];
+      }
+      if (versioned) next.row_version = Number(cur.row_version || 1) + 1;
+      stamp(table, next, false);
+      next.__extra = raw[cur.__row - minRow];
+      raw[cur.__row - minRow] = rowArray(t, schema, next);
+      delete next.__extra;
+      t.rows[i] = next;
+      out.push(strip(next));
+    });
+    t.sh.getRange(minRow, 1, raw.length, t.header.length).setValues(raw);
+    return out;
+  }
+
   function remove(table, key) {
     var t = load(table);
     var i = t.index[String(key)];
@@ -280,7 +322,7 @@ var Db = (function () {
 
   return {
     spreadsheet: spreadsheet, list: list, get: get, where: where, insert: insert,
-    insertMany: insertMany, append: append, update: update, remove: remove, removeMany: removeMany, clearCache: clearCache,
+    insertMany: insertMany, append: append, update: update, updateMany: updateMany, remove: remove, removeMany: removeMany, clearCache: clearCache,
     _fromCell: fromCell,
   };
 })();

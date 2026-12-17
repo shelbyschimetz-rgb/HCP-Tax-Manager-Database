@@ -7,7 +7,7 @@ import {
 import {
   useStore, loadPro, loadProject, updatePro, updateProject, addNote, editNote, deleteNote, toggleStar,
   addOutstanding, resolveOutstanding, deleteOutstanding, startTimer, stopTimer, archiveRecord, restoreRecord,
-  toast, mergePro, mutate, getState,
+  toast, mergePro, mutate, getState, refreshAll,
 } from './store.js';
 import { navigate, patchRoute, getRoute, routeUrl } from './router.js';
 import { openRecord } from './nav.js';
@@ -591,7 +591,15 @@ export function ProjectDetail({ projectId, inDrawer }) {
 
       {tab === 'tasks' && (
         <div className="det-grid">
-          <div className="det-main"><TaskList entityType="PROJECT" entityId={projectId} tasks={tasks} loading={!detail} /></div>
+          <div className="det-main">
+            {p.gate_opens && (
+              <div className="wb-note" style={{ marginBottom: 12, alignItems: 'center', gap: 12 }}>
+                <span><Icon name="clock" size={13} /> Waiting for tax year {p.tax_year}: this project opens {fmtDue(p.gate_opens, true)}. Its tasks stay out of My Tasks and the daily email until then.</span>
+                <button className="btn" onClick={() => mutate({ label: 'open project', what: 'open project', action: 'openProjectEarly', payload: { project_id: projectId }, apply: () => { refreshAll(); loadProject(projectId, true); } }).catch(() => {})}>Open now</button>
+              </div>
+            )}
+            <TaskList entityType="PROJECT" entityId={projectId} tasks={tasks} loading={!detail} />
+          </div>
           <div className="det-side"><ProjectSideMeta project={p} pro={pro} /></div>
         </div>
       )}

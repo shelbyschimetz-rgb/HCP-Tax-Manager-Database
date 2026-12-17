@@ -134,6 +134,9 @@ var API_ACTIONS = {
   taskCleanup: ADMIN_M(function (p) { return TaskCleanup.run(p.scope); }),
   bkReassignPreview: ADMIN_R(function (p) { return BkReassign.preview({ setProFields: !!p.setProFields }); }),
   bkReassign: ADMIN_M(function (p) { return BkReassign.run({ setProFields: !!p.setProFields }); }),
+  gatePreview: ADMIN_R(function () { var r = Gate.plan(); delete r._patches; r.rows = r.rows.slice(0, 600); return r; }),
+  gateApply: ADMIN_M(function () { var r = Gate.run(); r.rows = r.rows.slice(0, 600); return r; }),
+  openProjectEarly: M(function (p, me) { return Gate.openEarly(p.project_id, me); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
@@ -209,9 +212,12 @@ var Boot = {
       delete p.intake_state;
     });
 
+    var gated = Gate.closedIndex(projects);
+    projects.forEach(function (p) { if (gated[p.project_id]) p.gate_opens = Gate.openDate(p.tax_year); });
     var cutoff = addDays_(today, -14);
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
+      if (t.entity_type === 'PROJECT' && gated[t.entity_id] && t.status !== 'DONE') return false; // waiting on the tax year gate
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;
       var rec = t.entity_type === 'PRO' ? proBy[t.entity_id] : projBy[t.entity_id];
@@ -367,6 +373,7 @@ var Boot = {
       export: Exports.status(),
       feedback_email: Feedback.recipient(),
       game: Game.settings(),
+      gate: Gate.status(),
       digest: Digest.status(),
       churn: (function () {
         var c = Churn.config();
@@ -403,6 +410,7 @@ var Boot = {
         if (cTab) setProp_(PROP.CHURN_TAB, cTab);
       }
     }
+    Gate.save(s);
     if ('game_enabled' in s) setProp_(PROP.GAME_ENABLED, s.game_enabled ? 'true' : 'false');
     ['game_start', 'game_end'].forEach(function (k) {
       if (!(k in s)) return;

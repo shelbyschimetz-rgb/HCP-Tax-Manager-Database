@@ -327,6 +327,7 @@ export function Settings() {
       </div>
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
+        <GateCard s={s} onSaved={(d) => setS(d)} />
         <TaskCleanupCard />
         <BkReassignCard />
         <DigestCard s={s} f={f} set={set} save={save} />
@@ -437,6 +438,81 @@ function ChurnCard({ s, f, set, onSaved }) {
 }
 
 /* ---------------- Fresh start for tasks ---------------- */
+
+/* ---------------- Tax year gate ---------------- */
+
+function GateCard({ s, onSaved }) {
+  const g = s.gate || { enabled: false, open_md: '01-01', year_offset: 1, last_reset: null };
+  const [rule, setRule] = React.useState({ open_md: g.open_md, year_offset: g.year_offset, enabled: g.enabled });
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  async function saveRule() {
+    setBusy('save');
+    try {
+      await mutate({ label: 'tax year gate', what: 'tax year gate', action: 'saveSettings', payload: { settings: { gate_enabled: rule.enabled, gate_open_md: rule.open_md, gate_year_offset: Number(rule.year_offset) } } });
+      onSaved && onSaved(await api('getSettings', {}));
+      toast('success', 'Tax year gate saved.');
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function preview() {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('gatePreview', {})); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'tax year gate reset', what: 'tax year gate reset', action: 'gateApply', payload: {} });
+      setDone(r); setPlan(null); refreshAll();
+      onSaved && onSaved(await api('getSettings', {}));
+      setRule((x) => ({ ...x, enabled: true }));
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const t = plan && plan.totals;
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Tax year gate</h3>
+      <p className="muted small">A return for tax year N can't be worked until the gate opens (by default January 1 of N+1). Until then its tasks wait: they stay out of My Tasks, the daily email and overdue counts, and the project shows when it opens. The reset below moves projects that haven't been started to the opening day, so their due dates count from then.</p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
+        <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={!!rule.enabled} onChange={(e) => setRule({ ...rule, enabled: e.target.checked })} /> Gate is on
+        </label>
+        <div className="wiz-field" style={{ margin: 0 }}><label className="lbl">Opens on (month-day)</label><input className="tm-input" style={{ width: 90 }} value={rule.open_md} onChange={(e) => setRule({ ...rule, open_md: e.target.value })} placeholder="01-01" /></div>
+        <div className="wiz-field" style={{ margin: 0 }}><label className="lbl">Years after the tax year</label><input className="tm-input" type="number" min="0" max="3" style={{ width: 90 }} value={rule.year_offset} onChange={(e) => setRule({ ...rule, year_offset: e.target.value })} /></div>
+        <button className="btn" disabled={!!busy} onClick={saveRule}>{busy === 'save' ? 'Saving…' : 'Save rule'}</button>
+      </div>
+      <p className="small muted" style={{ marginTop: 0 }}>With the current rule, a 2026 return opens on {(2026 + Number(rule.year_offset || 0)) + '-' + rule.open_md}. {g.enabled ? 'The gate is on.' : 'The gate is off until you apply the reset (or tick the box and save).'}</p>
+      <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview reset'}</button>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{t.projects}</strong> open projects are for a tax year that hasn't opened yet ({plan.by_year.map((y) => y.projects + ' for ' + y.tax_year).join(', ') || 'none'}).</div>
+          <div className="small"><strong>{t.reset}</strong> will move to {plan.settings.open_md} on their opening day and have <strong>{t.tasks_redated}</strong> task dates reset. <strong>{t.already_ok}</strong> already start on or after it. <strong>{t.left_open}</strong> have work started (a task done, or past Doc gathering), so they stay open exactly as they are.</div>
+          {t.manual_dates_untouched > 0 && <div className="small muted">{t.manual_dates_untouched} tasks have a date someone typed in. Those dates are not changed.</div>}
+          {plan.rows.length > 0 && (
+            <div style={{ maxHeight: 260, overflow: 'auto' }}>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Start now</th><th>Start after</th><th>Tasks re-dated</th><th>What happens</th></tr></thead>
+                <tbody>{plan.rows.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td>{r.tax_year}</td><td>{label('PIPELINE_STATUS', r.stage)}</td><td className="mono">{r.old_start || '—'}</td><td className="mono">{r.new_start || '—'}</td><td>{r.tasks_redated}</td>
+                    <td>{r.action === 'RESET' ? 'Reset' : r.action === 'LEFT_OPEN' ? 'Left open (work started)' : 'Already fine'}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {t.reset + t.left_open > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Turn the gate on and reset ' + t.reset + ' projects? Make a copy of the database sheet first. Every change is written to the audit log.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Apply reset to ' + t.reset + ' projects'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to reset.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>Gate is on. Reset {done.totals.reset} projects ({done.totals.tasks_redated} task dates) and left {done.totals.left_open} open.</div>}
+      {!done && g.last_reset && <p className="small muted" style={{ marginBottom: 0 }}>Last reset {relTime(g.last_reset.ran_at)}: {g.last_reset.totals.reset} projects, {g.last_reset.totals.tasks_redated} task dates.</p>}
+    </div>
+  );
+}
 
 function TaskCleanupCard() {
   const teamBy = useStore((st) => st.teamBy);

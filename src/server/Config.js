@@ -38,6 +38,10 @@ var PROP = {
   CHURN_TBC: 'CHURN_TBC',
   CHURN_NOTICE_ADMIN: 'CHURN_NOTICE_ADMIN',
   LAST_CHURN: 'LAST_CHURN',
+  GATE_ENABLED: 'GATE_ENABLED',
+  GATE_OPEN_MD: 'GATE_OPEN_MD',
+  GATE_YEAR_OFFSET: 'GATE_YEAR_OFFSET',
+  LAST_GATE_RESET: 'LAST_GATE_RESET',
 };
 
 var DEFAULTS = {
@@ -83,7 +87,7 @@ var SCHEMA = {
       'filing_deadline', 'project_start_date', 'efile_date', 'extension_needed', 'extension_filed',
       'tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email', 'es_email',
       'complexity', 'states_covered', 'tax_risk_level', 'books_status', 'billing_kind', 'add_ons',
-      'stage_changed_at', 'source_ref',
+      'stage_changed_at', 'source_ref', 'gate_opened_at',
     ].concat(ARCHIVE_COLS, AUDIT_COLS),
     types: { tax_year: 'n', extension_needed: 'b', extension_filed: 'b', archived: 'b', row_version: 'n' },
   },

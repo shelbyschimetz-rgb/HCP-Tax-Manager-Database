@@ -13,7 +13,7 @@ function proEditable_() {
 function projectEditable_() {
   return SCHEMA.Projects.cols.filter(function (c) {
   return ['project_id', 'org_id', 'row_version', 'created_at', 'created_by', 'updated_at', 'updated_by',
-    'archived', 'archived_at', 'archived_by', 'archive_reason', 'stage_changed_at'].indexOf(c) < 0;
+    'archived', 'archived_at', 'archived_by', 'archive_reason', 'stage_changed_at', 'gate_opened_at'].indexOf(c) < 0;
   });
 }
 
@@ -145,7 +145,7 @@ var Projects = {
       tax_year: ty,
       pipeline_status: p.pipeline_status || 'IN_QUEUE',
       filing_deadline: p.filing_deadline || defaultDeadline_(p.filing_type, ty),
-      project_start_date: p.project_start_date || todayIso_(),
+      project_start_date: p.project_start_date || Gate.defaultStart(ty),
       tax_advisor_email: pro.assigned_advisor_email || '',
       os_email: pro.assigned_os_email || '',
       es_email: pro.assigned_es_email || '',
