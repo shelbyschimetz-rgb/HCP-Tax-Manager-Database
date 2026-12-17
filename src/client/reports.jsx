@@ -490,6 +490,7 @@ function GateCard({ s, onSaved }) {
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
           <div><strong>{t.projects}</strong> open projects are for a tax year that hasn't opened yet ({plan.by_year.map((y) => y.projects + ' for ' + y.tax_year).join(', ') || 'none'}).</div>
           <div className="small"><strong>{t.reset}</strong> will move to {plan.settings.open_md} on their opening day and have <strong>{t.tasks_redated}</strong> task dates reset. <strong>{t.already_ok}</strong> already start on or after it. <strong>{t.left_open}</strong> have work started (a task done, or past Doc gathering), so they stay open exactly as they are.</div>
+          {t.deadline_tasks_untouched > 0 && <div className="small muted">{t.deadline_tasks_untouched} extension tasks follow the project's filing deadline, not its start date, so they are not changed. If the deadline looks wrong (for example a 2026 return with a March 2026 deadline), fix the deadline or tax year on the project first.</div>}
           {t.manual_dates_untouched > 0 && <div className="small muted">{t.manual_dates_untouched} tasks have a date someone typed in. Those dates are not changed.</div>}
           {plan.rows.length > 0 && (
             <div style={{ maxHeight: 260, overflow: 'auto' }}>

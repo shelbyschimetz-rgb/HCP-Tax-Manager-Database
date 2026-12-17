@@ -83,7 +83,7 @@ var Gate = (function () {
     });
     var rows = [];
     var patches = { projects: {}, tasks: {} };
-    var totals = { projects: 0, reset: 0, left_open: 0, already_ok: 0, tasks_redated: 0, tasks_waiting: 0, manual_dates_untouched: 0 };
+    var totals = { projects: 0, reset: 0, left_open: 0, already_ok: 0, tasks_redated: 0, tasks_waiting: 0, manual_dates_untouched: 0, deadline_tasks_untouched: 0 };
     Db.list('Projects').forEach(function (p) {
       if (p.archived || p.pipeline_status === 'COMPLETE' || !p.tax_year || p.gate_opened_at) return;
       var open = openDate(p.tax_year, s);
@@ -96,7 +96,7 @@ var Gate = (function () {
         project_id: p.project_id, org_id: p.org_id, business_name: pro ? pro.business_name : p.org_id,
         tax_year: p.tax_year, stage: p.pipeline_status, advisor: p.tax_advisor_email || '',
         old_start: p.project_start_date || '', new_start: open, opens: open, open_tasks: openTasks.length,
-        tasks_redated: 0, manual_dates: 0, action: '',
+        tasks_redated: 0, manual_dates: 0, deadline_tasks: 0, action: '',
       };
       totals.projects++;
       totals.tasks_waiting += openTasks.length;
@@ -120,11 +120,12 @@ var Gate = (function () {
             var due = Tasks.computeDue('PROJECT_START', t.offset_days, 'PROJECT', rec);
             if (due !== (t.due_date || '')) { patches.tasks[t.task_id] = { due_date: due }; row.tasks_redated++; }
           } else if (t.due_date && t.due_date < open) {
-            row.manual_dates++;
+            if (t.due_anchor) row.deadline_tasks++; else row.manual_dates++;
           }
         });
         totals.tasks_redated += row.tasks_redated;
         totals.manual_dates_untouched += row.manual_dates;
+        totals.deadline_tasks_untouched += row.deadline_tasks;
       } else {
         totals.already_ok++;
       }
