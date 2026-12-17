@@ -1,7 +1,7 @@
 /* Nested task list — the daily driver. One "+ Add task" button, sections, subtasks, checklists. */
 import React from 'react';
-import { Icon, Avatar, PersonName, SavedTick, MoreMenu, confirmDialog } from './ui.jsx';
-import { useStore, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks } from './store.js';
+import { Icon, Avatar, PersonName, SavedTick, MoreMenu, confirmDialog, askText } from './ui.jsx';
+import { useStore, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks, markNotNeeded } from './store.js';
 import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx } from './util.js';
 
 const SECTION_ORDER = ['ONBOARDING_SETUP', 'RETURN_PREP_KICKOFF', 'ADVISORY_WORK', 'DOC_GATHERING', 'EXTENSION', 'PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW', 'FILING_DELIVERY'];
@@ -95,8 +95,8 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
         <MoreMenu items={[
           depth === 0 && { label: 'Add subtask', icon: 'plus', onClick: () => onAddSub(task) },
           { label: 'Rename', icon: 'edit', onClick: () => setEditTitle(true) },
-          task.status !== 'SKIPPED' && task.status !== 'DONE' && { label: 'Skip (not applicable)', icon: 'x', onClick: () => updateTaskStatus(task, 'SKIPPED') },
-          task.status === 'SKIPPED' && { label: 'Un-skip', icon: 'refresh', onClick: () => updateTaskStatus(task, 'NOT_STARTED') },
+          task.status !== 'SKIPPED' && task.status !== 'DONE' && { label: 'Not needed', icon: 'x', onClick: async () => { const why = await askText('Mark "' + task.title + '" not needed?', { message: 'It is not counted as done, and any task waiting on it is released.', placeholder: 'Reason, e.g. documents arrived weeks ago', ok: 'Not needed', required: true }); if (why) markNotNeeded(task, why); } },
+          task.status === 'SKIPPED' && { label: 'Undo not needed', icon: 'refresh', onClick: () => updateTaskStatus(task, 'NOT_STARTED') },
           { label: 'Delete task', icon: 'trash', danger: true, onClick: async () => { if (await confirmDialog('Delete "' + task.title + '"?', { message: hasSubs ? 'Its subtasks are deleted too.' : '', ok: 'Delete', danger: true })) deleteTask(task); } },
         ]} />
       </div>

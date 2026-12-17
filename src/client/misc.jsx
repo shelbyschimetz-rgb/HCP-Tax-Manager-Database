@@ -199,7 +199,7 @@ function Bucket({ name, cls, items, defaultOpen }) {
           </span>
           <span className={'tk-due ' + (t.status !== 'DONE' ? dueClass(t.due_date) : '')}>{fmtDue(t.due_date) || '—'}</span>
           <span>
-            {t.status !== 'DONE' && <button className="btn sm subtle" title="This task doesn't apply. It is removed from your list and is not marked done." onClick={async (e) => { e.stopPropagation(); const why = await askText('Mark "' + t.title + '" not needed?', { message: 'It leaves your list and is not counted as done.', placeholder: 'Optional note, e.g. documents arrived weeks ago', ok: 'Not needed' }); if (why !== null && why !== undefined) markNotNeeded(t, why); }}>Not needed</button>}
+            {t.status !== 'DONE' && <button className="btn sm subtle" title="This task doesn't apply. It is removed from your list and is not marked done." onClick={async (e) => { e.stopPropagation(); const why = await askText('Mark "' + t.title + '" not needed?', { message: 'It leaves your list, is not counted as done, and any task waiting on it is released.', placeholder: 'Reason, e.g. documents arrived weeks ago', ok: 'Not needed', required: true }); if (why) markNotNeeded(t, why); }}>Not needed</button>}
           </span>
         </div>
       ))}
