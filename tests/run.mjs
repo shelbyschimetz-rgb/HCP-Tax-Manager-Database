@@ -1483,6 +1483,11 @@ test('detach: a pending cancellation card shows the pro as Pending detach; keep 
   gas.call('confirmCancellation', { id: 'CANCEL-9001-1' }, ADV_A);
   assert.equal(life('9001'), 'DETACH');
   assert.ok(gas.ctx.Db.get('Pros', '9001').archived);
+  // restoring from the Archive puts the lifecycle on Advisory only, with an audit row
+  gas.call('restorePro', { org_id: '9001' });
+  assert.equal(life('9001'), 'ADVISORY_ONLY');
+  assert.ok(!gas.ctx.Db.get('Pros', '9001').archived);
+  assert.ok(gas.ctx.Db.where('AuditLog', r => r.entity_id === '9001' && r.action === 'Lifecycle reset on restore').length === 1);
 });
 
 /* ------------------------------------------------------------------ */

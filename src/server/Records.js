@@ -111,8 +111,13 @@ var Pros = {
   },
 
   restore: function (orgId) {
-    var next = Db.update('Pros', orgId, { archived: false, archived_at: '', archived_by: '', archive_reason: '' });
+    var cur = Db.get('Pros', orgId);
+    var patch = { archived: false, archived_at: '', archived_by: '', archive_reason: '' };
+    var wasDetach = cur && (cur.lifecycle_status === 'DETACH' || cur.lifecycle_status === 'PENDING_DETACH');
+    if (wasDetach) patch.lifecycle_status = 'ADVISORY_ONLY'; // a restored pro is no longer detaching
+    var next = Db.update('Pros', orgId, patch);
     Audit.log('PRO', orgId, 'Restored pro', 'archived', 'TRUE', 'FALSE');
+    if (wasDetach) Audit.log('PRO', orgId, 'Lifecycle reset on restore', 'lifecycle_status', cur.lifecycle_status, 'ADVISORY_ONLY');
     return next;
   },
 };
