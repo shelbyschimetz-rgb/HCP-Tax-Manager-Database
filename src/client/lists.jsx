@@ -234,7 +234,7 @@ function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel }) {
 
 /* ---------------- Pros ---------------- */
 
-const LIFECYCLE_ORDER = ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK'];
+const LIFECYCLE_ORDER = ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK', 'DETACH'];
 const DOC_PILL = { WAITING: 'pill pp-IN_QUEUE', PARTIAL: 'pill pp-WFP', RECEIVED: 'pill pp-COMPLETE' };
 
 function usePersonName() {

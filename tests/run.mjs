@@ -1406,79 +1406,82 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
 
 /* ------------------------------------------------------------------ */
 
-test('tax year gate: preview writes nothing; apply resets untouched projects, leaves started ones open, hides waiting tasks', () => {
+test('doc request: prep tasks wait for the email date; the date gives them due dates; preview then apply; undo', () => {
   const gas = fresh();
-  const OPEN = (YR + 1) + '-01-01';
-  gas.call('createPro', { fields: { org_id: '8001', business_name: 'Gate A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
-  gas.call('createPro', { fields: { org_id: '8002', business_name: 'Gate B', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
-  gas.call('createPro', { fields: { org_id: '8003', business_name: 'Gate C', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
-  const mk = (org, ty) => gas.call('createProject', { fields: { org_id: org, filing_type: 'F1040', tax_year: ty, tax_advisor_email: ADV_A } }).project;
-  // gate is off by default: a new project starts today
-  const a = mk('8001', YR);
+  gas.call('createPro', { fields: { org_id: '8001', business_name: 'Doc A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '8002', business_name: 'Doc B', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const mk = (org, extra) => gas.call('createProject', { fields: { org_id: org, filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, ...(extra || {}) } }).project;
+  const a = mk('8001');
+  const b = mk('8002', { pipeline_status: 'PREP' });
+  const tasksOf = (p) => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  // a new project starts today, whatever the tax year: early tasks are dated, nothing is held
   assert.equal(a.project_start_date, gas.ctx.todayIso_());
-  const b = mk('8002', YR);
-  const c = mk('8003', YR - 1);
-  const bTasks = gas.ctx.Db.where('Tasks', t => t.entity_id === b.project_id);
-  gas.call('setTaskStatus', { task_id: bTasks[0].task_id, status: 'DONE' });
-  const aBefore = gas.ctx.Db.where('Tasks', t => t.entity_id === a.project_id).map(t => t.due_date).join();
+  assert.ok(tasksOf(a).filter(t => t.section === 'DOC_GATHERING').every(t => t.due_date));
+  const before = tasksOf(a).map(t => t.due_anchor + t.due_date).join();
 
-  const pv = gas.call('gatePreview', {});
-  assert.equal(pv.totals.projects, 2);
-  assert.equal(pv.totals.reset, 1);
-  assert.equal(pv.totals.left_open, 1);
-  assert.ok(pv.totals.tasks_redated > 10);
-  assert.equal(pv.rows.find(r => r.project_id === a.project_id).new_start, OPEN);
-  // preview wrote nothing
-  assert.equal(gas.ctx.Db.get('Projects', a.project_id).project_start_date, gas.ctx.todayIso_());
-  assert.equal(gas.ctx.Db.where('Tasks', t => t.entity_id === a.project_id).map(t => t.due_date).join(), aBefore);
-  assert.equal(gas.ctx.Gate.settings().enabled, false);
+  const pv = gas.call('docRequestPreview', {});
+  assert.deepEqual(pv.rows.map(r => r.project_id), [a.project_id], 'a project already in prep is left alone');
+  assert.ok(pv.totals.tasks > 10 && pv.totals.waiting === pv.totals.tasks && pv.totals.templates > 5);
+  assert.equal(tasksOf(a).map(t => t.due_anchor + t.due_date).join(), before, 'preview wrote nothing');
 
-  const run = gas.call('gateApply', {});
-  assert.equal(run.totals.reset, 1);
-  assert.equal(gas.ctx.Gate.settings().enabled, true);
-  const a2 = gas.ctx.Db.get('Projects', a.project_id);
-  assert.equal(a2.project_start_date, OPEN);
-  const aDues = gas.ctx.Db.where('Tasks', t => t.entity_id === a.project_id && t.due_anchor === 'PROJECT_START').map(t => t.due_date);
-  assert.ok(aDues.length > 10 && aDues.every(d => d >= OPEN), 'every start-anchored task is dated on or after the opening day');
-  assert.ok(gas.ctx.Db.get('Projects', b.project_id).gate_opened_at, 'started project is left open');
-  assert.equal(gas.ctx.Db.get('Projects', b.project_id).project_start_date, gas.ctx.todayIso_());
-  assert.equal(gas.ctx.Db.get('Projects', c.project_id).project_start_date, gas.ctx.todayIso_()); // last year's return: not gated
-  assert.ok(gas.ctx.Db.where('AuditLog', r => r.action === 'Tax year gate reset' && r.entity_id === a.project_id).length === 1);
+  const run = gas.call('docRequestApply', {});
+  assert.equal(run.projects, 1);
+  const prep = tasksOf(a).filter(t => t.section === 'PREP');
+  assert.ok(prep.length > 3 && prep.every(t => t.due_anchor === 'DOC_REQUEST_SENT' && !t.due_date));
+  assert.ok(tasksOf(a).filter(t => t.section === 'DOC_GATHERING').every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'doc gathering untouched');
+  assert.ok(tasksOf(a).filter(t => t.section === 'EXTENSION').every(t => t.due_date), 'extension untouched');
+  assert.ok(tasksOf(b).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'PROJECT_START'));
+  assert.equal(gas.call('docRequestPreview', {}).totals.tasks, 0, 'second run is a no-op');
 
-  // waiting tasks stay out of My Tasks; started work and last year's return stay in
-  const aTask = gas.ctx.Db.where('Tasks', t => t.entity_id === a.project_id)[0];
-  gas.ctx.Db.update('Tasks', aTask.task_id, { assignee_email: ADV_A });
-  const cTask = gas.ctx.Db.where('Tasks', t => t.entity_id === c.project_id)[0];
-  gas.ctx.Db.update('Tasks', cTask.task_id, { assignee_email: ADV_A });
-  const mine = asUser(gas, ADV_A, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
-  assert.ok(!mine.includes(aTask.task_id));
-  assert.ok(mine.includes(cTask.task_id));
-  assert.equal(asUser(gas, ADV_A, () => gas.call('bootstrap', {})).projects.find(p => p.project_id === a.project_id).gate_opens, OPEN);
+  // waiting tasks stay out of My Tasks; early ones show
+  const waitingTask = prep[0];
+  const early = tasksOf(a).find(t => t.section === 'DOC_GATHERING');
+  gas.ctx.Db.update('Tasks', waitingTask.task_id, { assignee_email: ADV_A });
+  gas.ctx.Db.update('Tasks', early.task_id, { assignee_email: ADV_A });
+  const mine = () => asUser(gas, ADV_A, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  assert.ok(!mine().includes(waitingTask.task_id));
+  assert.ok(mine().includes(early.task_id));
 
-  // a new project for the same year starts on the opening day
-  const d = mk('8001', YR);
-  assert.equal(d.project_start_date, OPEN);
-  // second run is a no-op
-  assert.equal(gas.call('gatePreview', {}).totals.reset, 0);
+  // a new project made from the changed templates holds its prep tasks too
+  const c = mk('8001', { tax_year: YR + 1 });
+  assert.ok(tasksOf(c).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'DOC_REQUEST_SENT' && !t.due_date));
+
+  // recording the email date dates the prep tasks from it
+  gas.call('updateProject', { project_id: a.project_id, patch: { doc_request_sent_at: '2027-01-10' } });
+  const dated = tasksOf(a).filter(t => t.section === 'PREP');
+  assert.ok(dated.every(t => t.due_date >= '2027-01-10'));
+  assert.ok(mine().includes(waitingTask.task_id));
+  // clearing it makes them wait again
+  gas.call('updateProject', { project_id: a.project_id, patch: { doc_request_sent_at: '' } });
+  assert.ok(tasksOf(a).filter(t => t.section === 'PREP').every(t => !t.due_date));
+
+  // undo puts it all back on project start
+  const u = gas.call('docRequestUndo', {});
+  assert.ok(u.tasks > 10);
+  assert.ok(tasksOf(a).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'PROJECT_START' && t.due_date));
+  assert.equal(gas.call('docRequestPreview', {}).totals.tasks, [...tasksOf(a), ...tasksOf(c)].filter(t => ['PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW'].includes(t.section)).length);
+  assert.equal(gas.raw('docRequestApply', {}, PREP).code, 'FORBIDDEN');
 });
 
-test('tax year gate: the rule is settings; an advisor can open a project early', () => {
+test('detach: a pending cancellation card shows the pro as Detach; keep or withdraw restores the old status', () => {
   const gas = fresh();
-  gas.call('createPro', { fields: { org_id: '8101', business_name: 'Early', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
-  const p = gas.call('createProject', { fields: { org_id: '8101', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A } }).project;
-  gas.call('saveSettings', { settings: { gate_enabled: true, gate_open_md: '02-15', gate_year_offset: 1 } });
-  assert.equal(gas.ctx.Gate.openDate(YR), (YR + 1) + '-02-15');
-  assert.throws(() => gas.call('saveSettings', { settings: { gate_open_md: 'soon' } }), /month-day/);
-  gas.call('gateApply', {});
-  assert.equal(gas.ctx.Db.get('Projects', p.project_id).project_start_date, (YR + 1) + '-02-15');
-  assert.throws(() => asUser(gas, PREP, () => gas.call('openProjectEarly', { project_id: p.project_id })), /advisor or an admin/);
-  asUser(gas, ADV_A, () => gas.call('openProjectEarly', { project_id: p.project_id }));
-  const after = gas.ctx.Db.get('Projects', p.project_id);
-  assert.equal(after.project_start_date, gas.ctx.todayIso_());
-  assert.ok(after.gate_opened_at);
-  const dues = gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id && t.due_anchor === 'PROJECT_START').map(t => t.due_date);
-  assert.ok(dues.every(d => d >= gas.ctx.todayIso_()));
-  assert.throws(() => asUser(gas, ADV_A, () => gas.call('openProjectEarly', { project_id: p.project_id })), /already open/);
+  gas.call('createPro', { fields: { org_id: '9001', business_name: 'Detach Co', lifecycle_status: 'ACTIVE_PROJECT', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '9002', business_name: 'Keep Co', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const header = ['Status', 'Sub-Status', 'Account Name', 'Org ID'];
+  const id = gas.addSpreadsheet('Retention', [{ name: 'Tax', data: [header, ['Closed', 'Lost', 'Detach Co', '9001'], ['Closed', 'Lost', 'Keep Co', '9002']], sheetId: 5 }]);
+  gas.call('saveSettings', { settings: { churn_sheet_id: `https://docs.google.com/spreadsheets/d/${id}/edit#gid=5` } });
+  assert.equal(gas.call('churnRun', {}).asked, 2);
+  const life = (o) => gas.ctx.Db.get('Pros', o).lifecycle_status;
+  assert.equal(life('9001'), 'DETACH');
+  assert.equal(life('9002'), 'DETACH');
+  assert.equal(gas.ctx.LABELS.LIFECYCLE_STATUS.DETACH, 'Detach');
+  // the advisor keeps one: the old status comes back
+  gas.call('keepPro', { id: 'CANCEL-9002-1' }, ADV_A);
+  assert.equal(life('9002'), 'ONBOARDED');
+  // confirming archives; the pro stays Detach
+  gas.call('confirmCancellation', { id: 'CANCEL-9001-1' }, ADV_A);
+  assert.equal(life('9001'), 'DETACH');
+  assert.ok(gas.ctx.Db.get('Pros', '9001').archived);
 });
 
 /* ------------------------------------------------------------------ */

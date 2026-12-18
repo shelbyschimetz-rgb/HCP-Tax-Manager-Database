@@ -145,7 +145,7 @@ var Projects = {
       tax_year: ty,
       pipeline_status: p.pipeline_status || 'IN_QUEUE',
       filing_deadline: p.filing_deadline || defaultDeadline_(p.filing_type, ty),
-      project_start_date: p.project_start_date || Gate.defaultStart(ty),
+      project_start_date: p.project_start_date || todayIso_(),
       tax_advisor_email: pro.assigned_advisor_email || '',
       os_email: pro.assigned_os_email || '',
       es_email: pro.assigned_es_email || '',
@@ -197,6 +197,7 @@ var Projects = {
     if ('efile_date' in clean) anchors.push('EFILE_DATE');
     if ('filing_deadline' in clean) anchors.push('FILING_DEADLINE');
     if ('project_start_date' in clean) anchors.push('PROJECT_START');
+    if ('doc_request_sent_at' in clean) anchors.push('DOC_REQUEST_SENT');
     if (anchors.length) tasks = tasks.concat(Tasks.reanchor('PROJECT', next, anchors));
     var PROJECT_ROLES = { tax_advisor_email: ['ADVISOR'], tax_preparer_email: ['PREPARER'], peer_reviewer_email: ['PEER_REVIEWER'], os_email: ['OS'] };
     Object.keys(PROJECT_ROLES).forEach(function (k) {

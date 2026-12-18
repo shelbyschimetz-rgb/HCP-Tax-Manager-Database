@@ -33,9 +33,8 @@ var Digest = (function () {
     var pros = {};
     Db.list('Pros').forEach(function (p) { pros[p.org_id] = p; });
     var projects = {};
-    var plist = Db.list('Projects');
-    plist.forEach(function (p) { projects[p.project_id] = p; });
-    return { today: todayIso_(), pros: pros, projects: projects, gated: Gate.closedIndex(plist), tasks: Db.list('Tasks'), reviews: Db.list('PeerReviews') };
+    Db.list('Projects').forEach(function (p) { projects[p.project_id] = p; });
+    return { today: todayIso_(), pros: pros, projects: projects, tasks: Db.list('Tasks'), reviews: Db.list('PeerReviews') };
   }
 
   function bizOf(ctx, t) {
@@ -46,7 +45,7 @@ var Digest = (function () {
 
   function live(ctx, t) {
     var rec = t.entity_type === 'PRO' ? ctx.pros[t.entity_id] : ctx.projects[t.entity_id];
-    if (t.entity_type === 'PROJECT' && ctx.gated && ctx.gated[t.entity_id]) return false; // waiting on the tax year gate
+    if (DocRequest.waiting(t)) return false; // prep work waits for the document request email
     return rec && !rec.archived;
   }
 

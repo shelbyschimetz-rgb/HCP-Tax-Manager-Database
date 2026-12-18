@@ -7,7 +7,7 @@ import {
 import {
   useStore, loadPro, loadProject, updatePro, updateProject, addNote, editNote, deleteNote, toggleStar,
   addOutstanding, resolveOutstanding, deleteOutstanding, startTimer, stopTimer, archiveRecord, restoreRecord,
-  toast, mergePro, mutate, getState, refreshAll,
+  toast, mergePro, mutate, getState,
 } from './store.js';
 import { navigate, patchRoute, getRoute, routeUrl } from './router.js';
 import { openRecord } from './nav.js';
@@ -592,10 +592,10 @@ export function ProjectDetail({ projectId, inDrawer }) {
       {tab === 'tasks' && (
         <div className="det-grid">
           <div className="det-main">
-            {p.gate_opens && (
+            {tasks && tasks.some((t) => t.due_anchor === 'DOC_REQUEST_SENT' && !t.due_date && t.status !== 'DONE' && t.status !== 'SKIPPED') && (
               <div className="wb-note" style={{ marginBottom: 12, alignItems: 'center', gap: 12 }}>
-                <span><Icon name="clock" size={13} /> Waiting for tax year {p.tax_year}: this project opens {fmtDue(p.gate_opens, true)}. Its tasks stay out of My Tasks and the daily email until then.</span>
-                <button className="btn" onClick={() => mutate({ label: 'open project', what: 'open project', action: 'openProjectEarly', payload: { project_id: projectId }, apply: () => { refreshAll(); loadProject(projectId, true); } }).catch(() => {})}>Open now</button>
+                <span><Icon name="clock" size={13} /> Return prep is waiting for the document request email. Once it goes out, record the date and those tasks get due dates. Until then they stay out of My Tasks and the daily email.</span>
+                <button className="btn" onClick={() => { const d = new Date(); const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); updateProject(p, { doc_request_sent_at: iso }, 'doc request date').then(() => loadProject(projectId, true)).catch(() => {}); }}>Request sent today</button>
               </div>
             )}
             <TaskList entityType="PROJECT" entityId={projectId} tasks={tasks} loading={!detail} />
@@ -634,6 +634,7 @@ function ProjectOverview({ project }) {
         <Field label="Filing type">{E('filing_type', { type: 'select', options: enumOptions('FILING_TYPE'), display: label('FILING_TYPE', project.filing_type) })}</Field>
         <Field label="Tax year">{E('tax_year', { type: 'number', mono: true })}</Field>
         <Field label="Filing deadline">{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
+        <Field label="Doc request email sent">{E('doc_request_sent_at', { type: 'date', mono: true, display: project.doc_request_sent_at ? fmtDue(project.doc_request_sent_at, true) : null })}</Field>
         <Field label="Project start">{E('project_start_date', { type: 'date', mono: true, display: project.project_start_date ? fmtDue(project.project_start_date, true) : null })}</Field>
         <Field label="States covered">{E('states_covered')}</Field>
         <Field label="Org ID"><span className="val mono">{project.org_id}</span></Field>
