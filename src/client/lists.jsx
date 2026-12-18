@@ -172,14 +172,14 @@ function SortPop({ sort, onChange, columns }) {
 
 const ROW_CAP = 200;
 
-function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel }) {
+function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel, rowFlag }) {
   const [collapsed, setCollapsed] = React.useState({});
   const [showAll, setShowAll] = React.useState(false);
   const visible = columns.filter((c) => !st.hidden.includes(c.key));
   let budget = showAll ? Infinity : ROW_CAP;
   const take = (rows) => { const out = rows.slice(0, Math.max(0, budget)); budget -= out.length; return out; };
   const renderRow = (r) => (
-    <tr key={rowKey(r)} onClick={() => onRow(r)} className={r.archived ? 'archived' : ''}>
+    <tr key={rowKey(r)} onClick={() => onRow(r)} className={(r.archived ? 'archived' : '') + (rowFlag && rowFlag(r) ? ' detach-row' : '')} title={rowFlag ? rowFlag(r) || undefined : undefined}>
       {visible.map((c) => <td key={c.key} className={c.pinned ? 'pinned' : ''}><span className="cell">{c.render(r)}</span></td>)}
     </tr>
   );
@@ -234,7 +234,7 @@ function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel }) {
 
 /* ---------------- Pros ---------------- */
 
-const LIFECYCLE_ORDER = ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK', 'DETACH'];
+const LIFECYCLE_ORDER = ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK', 'PENDING_DETACH', 'DETACH'];
 const DOC_PILL = { WAITING: 'pill pp-IN_QUEUE', PARTIAL: 'pill pp-WFP', RECEIVED: 'pill pp-COMPLETE' };
 
 function usePersonName() {
@@ -334,7 +334,7 @@ export function ProsList() {
         <button className="view-tab" disabled><Icon name="calendar" size={14} /> Calendar <span className="badge">soon</span></button>
       </div>
       <ListToolbar kind="pros" savedViews={SAVED} activeView={savedView} onView={onView} st={st} setSt={setSt} columns={columns} total={result.count} />
-      <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.org_id} onRow={(r) => openRecord('pro', r.org_id)} groupLabel={proGroupLabel} />
+      <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.org_id} onRow={(r) => openRecord('pro', r.org_id)} groupLabel={proGroupLabel} rowFlag={(r) => (r.lifecycle_status === 'PENDING_DETACH' ? 'Pending detach: a cancellation is waiting for the advisor' : r.lifecycle_status === 'DETACH' ? 'Detach' : '')} />
       {modal === 'new' && <NewProModal onClose={() => setModal(null)} onCreated={(p) => { setModal(null); openRecord('pro', p.org_id); }} />}
       {modal === 'import' && <ImportModal defaultKind="pros" onClose={() => setModal(null)} />}
     </div>
@@ -394,6 +394,8 @@ function projGroupLabel(group, key) {
 
 export function ProjectsList() {
   const all = useStore((s) => s.projects);
+  const allPros = useStore((s) => s.pros);
+  const prosBy = React.useMemo(() => { const m = {}; (allPros || []).forEach((p) => { m[p.org_id] = p.lifecycle_status; }); return m; }, [allPros]);
   const me = useStore((s) => s.user.email);
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
@@ -452,7 +454,7 @@ export function ProjectsList() {
       <ListToolbar kind="projects" savedViews={SAVED} activeView={savedView} onView={onView} st={st} setSt={setSt} columns={columns} total={result.count} />
       {board
         ? <Kanban rows={result.flat} onOpen={(r) => openRecord('project', r.project_id)} onAdd={(stage) => setModal({ kind: 'new', stage })} />
-        : <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.project_id} onRow={(r) => openRecord('project', r.project_id)} groupLabel={projGroupLabel} />}
+        : <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.project_id} onRow={(r) => openRecord('project', r.project_id)} groupLabel={projGroupLabel} rowFlag={(r) => { const lc = prosBy[r.org_id]; return lc === 'PENDING_DETACH' ? 'This pro has a cancellation waiting for the advisor (pending detach)' : lc === 'DETACH' ? 'This pro is marked Detach' : ''; }} />}
       {modal && modal.kind === 'new' && (
         <NewProjectModal stage={modal.stage} onClose={() => setModal(null)} onCreated={(p) => { setModal(null); openRecord('project', p.project_id); }} />
       )}

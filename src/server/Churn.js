@@ -275,19 +275,19 @@ var Churn = {
   markDetach_: function (reviewId) {
     var r = Db.get('CancelReviews', reviewId);
     var pro = r && Db.get('Pros', r.org_id);
-    if (!pro || pro.archived || pro.lifecycle_status === 'DETACH') return;
+    if (!pro || pro.archived || pro.lifecycle_status === 'DETACH' || pro.lifecycle_status === 'PENDING_DETACH') return;
     Db.update('CancelReviews', reviewId, { prev_lifecycle: pro.lifecycle_status || 'ACTIVE_PROJECT' });
-    Db.update('Pros', pro.org_id, { lifecycle_status: 'DETACH' });
-    Audit.log('PRO', pro.org_id, 'Flagged as detach (cancellation waiting for the advisor)', 'lifecycle_status', pro.lifecycle_status, 'DETACH');
+    Db.update('Pros', pro.org_id, { lifecycle_status: 'PENDING_DETACH' });
+    Audit.log('PRO', pro.org_id, 'Flagged as pending detach (cancellation waiting for the advisor)', 'lifecycle_status', pro.lifecycle_status, 'PENDING_DETACH');
   },
 
   /** The cancellation was not confirmed or no longer applies: put the pro's status back. */
   restoreLifecycle_: function (r) {
     var pro = Db.get('Pros', r.org_id);
-    if (!pro || pro.lifecycle_status !== 'DETACH') return;
+    if (!pro || pro.lifecycle_status !== 'PENDING_DETACH') return;
     var back = r.prev_lifecycle || 'ACTIVE_PROJECT';
     Db.update('Pros', pro.org_id, { lifecycle_status: back });
-    Audit.log('PRO', pro.org_id, 'Detach cleared', 'lifecycle_status', 'DETACH', back);
+    Audit.log('PRO', pro.org_id, 'Pending detach cleared', 'lifecycle_status', 'PENDING_DETACH', back);
   },
 
   /** Cards waiting on this person: an admin sees all, an advisor sees their own pros'. */
@@ -333,6 +333,10 @@ var Churn = {
       Db.where('Projects', function (x) { return x.org_id === r.org_id && !x.archived && x.pipeline_status !== 'COMPLETE'; })
         .forEach(function (x) { archivedReturns.push(Projects.archive(x.project_id, Churn.REASON)); });
       action = 'ARCHIVE';
+    }
+    if (pro && pro.lifecycle_status !== 'DETACH') {
+      Db.update('Pros', r.org_id, { lifecycle_status: 'DETACH' });
+      Audit.log('PRO', r.org_id, 'Detach confirmed', 'lifecycle_status', pro.lifecycle_status, 'DETACH');
     }
     Notices.resolveOrg(r.org_id);
     Churn.logDecision_(r, action, archivedReturns.length, action === 'ARCHIVE' ? Churn.REASON : '');

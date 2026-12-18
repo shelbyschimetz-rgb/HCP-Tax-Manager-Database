@@ -1463,7 +1463,7 @@ test('doc request: prep tasks wait for the email date; the date gives them due d
   assert.equal(gas.raw('docRequestApply', {}, PREP).code, 'FORBIDDEN');
 });
 
-test('detach: a pending cancellation card shows the pro as Detach; keep or withdraw restores the old status', () => {
+test('detach: a pending cancellation card shows the pro as Pending detach; keep or withdraw restores the old status', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '9001', business_name: 'Detach Co', lifecycle_status: 'ACTIVE_PROJECT', assigned_advisor_email: ADV_A } });
   gas.call('createPro', { fields: { org_id: '9002', business_name: 'Keep Co', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
@@ -1472,13 +1472,14 @@ test('detach: a pending cancellation card shows the pro as Detach; keep or withd
   gas.call('saveSettings', { settings: { churn_sheet_id: `https://docs.google.com/spreadsheets/d/${id}/edit#gid=5` } });
   assert.equal(gas.call('churnRun', {}).asked, 2);
   const life = (o) => gas.ctx.Db.get('Pros', o).lifecycle_status;
-  assert.equal(life('9001'), 'DETACH');
-  assert.equal(life('9002'), 'DETACH');
+  assert.equal(life('9001'), 'PENDING_DETACH');
+  assert.equal(life('9002'), 'PENDING_DETACH');
+  assert.equal(gas.ctx.LABELS.LIFECYCLE_STATUS.PENDING_DETACH, 'Pending detach');
   assert.equal(gas.ctx.LABELS.LIFECYCLE_STATUS.DETACH, 'Detach');
   // the advisor keeps one: the old status comes back
   gas.call('keepPro', { id: 'CANCEL-9002-1' }, ADV_A);
   assert.equal(life('9002'), 'ONBOARDED');
-  // confirming archives; the pro stays Detach
+  // confirming archives; the pro becomes Detach
   gas.call('confirmCancellation', { id: 'CANCEL-9001-1' }, ADV_A);
   assert.equal(life('9001'), 'DETACH');
   assert.ok(gas.ctx.Db.get('Pros', '9001').archived);
