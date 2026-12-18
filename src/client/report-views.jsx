@@ -1,7 +1,7 @@
 /* Pipeline snapshot and stage cycle time: filters, per-advisor drilldowns, hover definitions. */
 import React from 'react';
 import { Icon, Pill } from './ui.jsx';
-import { useStore } from './store.js';
+import { useStore, api } from './store.js';
 import { openRecord } from './nav.js';
 import { label, toCSV, downloadCSV, fmtDue, today, cx } from './util.js';
 
@@ -210,7 +210,34 @@ export function PipelineReport({ intervals }) {
           <div className="muted small" style={{ padding: '8px 16px' }}>Small red numbers are past deadline. Click a number to list those returns.</div>
         </div>
       )}
+      <SnoozedPanel />
       <div className="muted small" style={{ padding: '10px 16px' }}>Live from the Projects tab. Hover a column or stage for its definition; click a stage to list its returns.</div>
+    </div>
+  );
+}
+
+/** Projects with a snoozed task: counted by stage, with who snoozed it, when it returns and the last logged action. */
+function SnoozedPanel() {
+  const name = useNames();
+  const projects = useStore((s) => s.projects);
+  const [data, setData] = React.useState(null);
+  React.useEffect(() => { let on = true; api('snoozedReport', {}).then((d) => on && setData(d)).catch(() => {}); return () => { on = false; }; }, [projects]);
+  if (!data) return null;
+  const stages = Object.keys(data.by_stage);
+  return (
+    <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)' }}>
+      <div className="rep-drill-head"><Icon name="clock" size={13} /> Snoozed tasks ({data.rows.length}){stages.length > 0 && <span className="muted small"> · {stages.map((s) => label('PIPELINE_STATUS', s) + ' ' + data.by_stage[s]).join(', ')}</span>}</div>
+      {data.rows.length === 0 ? <div className="muted small">Nothing is snoozed.</div> : (
+        <table className="tmpl-tbl">
+          <thead><tr><th>Return</th><th>Task</th><th>Stage</th><th>Snoozed by</th><th>Returns</th><th>Last action</th></tr></thead>
+          <tbody>{data.rows.map((x) => (
+            <tr key={x.task_id} className="rep-row-click" onClick={() => openRecord('project', x.project_id)}>
+              <td>{x.business_name} · TY{x.tax_year}</td><td>{x.title}</td><td>{label('PIPELINE_STATUS', x.stage)}</td>
+              <td>{name(x.snoozed_by)}</td><td className="mono">{fmtDue(x.returns, true)}</td><td className="muted">{x.last_action}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
     </div>
   );
 }

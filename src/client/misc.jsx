@@ -1,7 +1,7 @@
 /* Home, My Tasks, Templates, Archive, Inbox. */
 import React from 'react';
 import { Icon, Avatar, Pill, SavedTick, MoreMenu, Modal, Empty, Person, confirmDialog, askText } from './ui.jsx';
-import { useStore, toggleTask, markNotNeeded, claimInbox, dismissInbox, dismissNotice, confirmCancellation, keepPro, restoreRecord, refreshAll, api, toast, flash, mutate } from './store.js';
+import { useStore, toggleTask, markNotNeeded, unsnoozeTask, claimInbox, dismissInbox, dismissNotice, confirmCancellation, keepPro, restoreRecord, refreshAll, api, toast, flash, mutate } from './store.js';
 import { navigate } from './router.js';
 import { openRecord } from './nav.js';
 import { dueClass, fmtDue, daysFromToday, greeting, today, sectionLabel, label, ROLE_LABELS, ANCHOR_LABELS, relTime, fmtTsShort, initialsOf, cx } from './util.js';
@@ -106,6 +106,7 @@ function openTaskParent(t) {
 
 export function MyTasks() {
   const tasks = useStore((s) => s.myTasks);
+  const snoozed = useStore((s) => s.snoozedMine);
   const [sortBy, setSortBy] = React.useState('due');
   const [q, setQ] = React.useState('');
   const filtered = tasks.filter((t) => !q || (t.title + ' ' + t.biz).toLowerCase().includes(q.toLowerCase()));
@@ -142,6 +143,19 @@ export function MyTasks() {
         if (items.length === 0 && b.key !== 'today') return null;
         return <Bucket key={b.key} name={b.name} cls={b.cls} items={items} defaultOpen={b.key !== 'done' && b.key !== 'later'} />;
       })}
+      {snoozed && snoozed.length > 0 && (
+        <div className="bucket">
+          <div className="bucket-head"><Icon name="clock" size={14} /><span className="name">Snoozed</span><span className="count">{snoozed.length}</span></div>
+          {snoozed.map((t) => (
+            <div key={t.task_id} className="tk-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(220px, 1fr) 150px 110px', gap: '10px', height: 'auto', minHeight: 38, padding: '7px 12px 7px 14px' }} onClick={() => openTaskParent(t)}>
+              <span className="tk-title"><span className="text">{t.title}</span></span>
+              <span className="muted small">{t.biz} · {t.context}<br />{t.snooze_action}</span>
+              <span className="mono small">returns {fmtDue(String(t.snoozed_until).slice(0, 10), true)}</span>
+              <button className="btn sm" onClick={(e) => { e.stopPropagation(); unsnoozeTask(t); }}>Bring back now</button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

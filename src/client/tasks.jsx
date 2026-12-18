@@ -1,7 +1,8 @@
 /* Nested task list — the daily driver. One "+ Add task" button, sections, subtasks, checklists. */
 import React from 'react';
 import { Icon, Avatar, PersonName, SavedTick, MoreMenu, confirmDialog, askText } from './ui.jsx';
-import { useStore, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks, markNotNeeded } from './store.js';
+import { Modal } from './ui.jsx';
+import { useStore, snoozeTask, unsnoozeTask, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks, markNotNeeded } from './store.js';
 import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx } from './util.js';
 
 const SECTION_ORDER = ['ONBOARDING_SETUP', 'RETURN_PREP_KICKOFF', 'ADVISORY_WORK', 'DOC_GATHERING', 'EXTENSION', 'PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW', 'FILING_DELIVERY'];
@@ -59,6 +60,9 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
   const blockers = String(task.blocked_by || '').split(',').filter(Boolean);
   const openBlockers = blockers.filter((id) => { const b = all.find((t) => t.task_id === id); return !b || (b.status !== 'DONE' && b.status !== 'SKIPPED'); });
   const pending = String(task.task_id).startsWith('tmp-');
+  const [snoozing, setSnoozing] = React.useState(false);
+  const canSnooze = /check doc request to see if complete|follow up on missing documents|host client review call|collect signed 8879/i.test(task.title || '') && task.entity_type === 'PROJECT' && task.status !== 'DONE' && task.status !== 'SKIPPED';
+  const snoozedUntil = task.snoozed_until && task.status !== 'DONE' && String(task.snoozed_until).slice(0, 10) > new Date().toISOString().slice(0, 10) ? String(task.snoozed_until).slice(0, 10) : '';
 
   return (
     <>
@@ -88,6 +92,7 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
           <SavedTick savedKey={'task:' + task.task_id} />
           {hasSubs && <span className="subt-count" title={`${subs.length} subtask${subs.length === 1 ? '' : 's'}`}><Icon name="link" size={11} /> {subs.filter((s) => s.status === 'DONE').length}/{subs.length}</span>}
           {hasChecklist && <span className="badge-checklist" title="Checklist task — click to expand">{task.checklist.filter((c) => c.checked).length}/{task.checklist.length} verified</span>}
+          {snoozedUntil && <span className="badge-blocked" title={'Snoozed by ' + (task.snoozed_by || '') + '. ' + (task.snooze_action || '')}>snoozed until {fmtDue(snoozedUntil, true)}</span>}
           {openBlockers.length > 0 && <span className="badge-blocked" title={'Waiting on: ' + openBlockers.map((id) => (all.find((t) => t.task_id === id) || {}).title).filter(Boolean).join(', ')}>blocked</span>}
         </span>
         <DueCell task={task} />
@@ -95,11 +100,14 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
         <MoreMenu items={[
           depth === 0 && { label: 'Add subtask', icon: 'plus', onClick: () => onAddSub(task) },
           { label: 'Rename', icon: 'edit', onClick: () => setEditTitle(true) },
+          canSnooze && !snoozedUntil && { label: 'Snooze…', icon: 'clock', onClick: () => setSnoozing(true) },
+          snoozedUntil && { label: 'Bring back now', icon: 'refresh', onClick: () => unsnoozeTask(task) },
           task.status !== 'SKIPPED' && task.status !== 'DONE' && { label: 'Not needed', icon: 'x', onClick: async () => { const why = await askText('Mark "' + task.title + '" not needed?', { message: 'It is not counted as done, and any task waiting on it is released.', placeholder: 'Reason, e.g. documents arrived weeks ago', ok: 'Not needed', required: true }); if (why) markNotNeeded(task, why); } },
           task.status === 'SKIPPED' && { label: 'Undo not needed', icon: 'refresh', onClick: () => updateTaskStatus(task, 'NOT_STARTED') },
           { label: 'Delete task', icon: 'trash', danger: true, onClick: async () => { if (await confirmDialog('Delete "' + task.title + '"?', { message: hasSubs ? 'Its subtasks are deleted too.' : '', ok: 'Delete', danger: true })) deleteTask(task); } },
         ]} />
       </div>
+      {snoozing && <SnoozeDialog task={task} onClose={() => setSnoozing(false)} />}
       {hasChecklist && checklistOpen && (
         <div className="tk-checklist">
           {task.checklist.map((c) => (
@@ -112,6 +120,29 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
       )}
       {hasSubs && open && subs.map((s) => <TaskRow key={s.task_id} task={s} all={all} depth={depth + 1} onAddSub={onAddSub} dnd={dnd} />)}
     </>
+  );
+}
+
+const SNOOZE_ACTIONS = [['MESSAGE', 'Left a message'], ['TEXT', 'Sent a text'], ['EMAIL', 'Sent an email'], ['CALL', 'Called and spoke with the pro']];
+
+export function SnoozeDialog({ task, onClose }) {
+  const [days, setDays] = React.useState(3);
+  const [action, setAction] = React.useState('MESSAGE');
+  const [note, setNote] = React.useState('');
+  return (
+    <Modal title={'Snooze "' + task.title + '"'} onClose={onClose} width={460}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { snoozeTask(task, days, action, note); onClose(); }}>Snooze {days} day{days === 1 ? '' : 's'}</button></>}>
+      <p className="muted small" style={{ marginTop: 0 }}>It leaves your list and the daily email and comes back on its date. Tasks waiting on it stay waiting. Say what you did so there is a record.</p>
+      <div className="wiz-field"><label className="lbl">Bring it back in</label>
+        <div style={{ display: 'flex', gap: 8 }}>{[1, 2, 3, 4, 5].map((n) => <button key={n} className={'btn' + (days === n ? ' primary' : '')} onClick={() => setDays(n)}>{n} day{n === 1 ? '' : 's'}</button>)}</div>
+      </div>
+      <div className="wiz-field"><label className="lbl">What did you do?</label>
+        <select className="tm-input" value={action} onChange={(e) => setAction(e.target.value)}>{SNOOZE_ACTIONS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      </div>
+      <div className="wiz-field"><label className="lbl">Note (optional)</label>
+        <input className="tm-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. waiting on the 1099s" />
+      </div>
+    </Modal>
   );
 }
 

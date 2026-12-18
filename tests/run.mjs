@@ -1472,6 +1472,40 @@ test('release order: later steps wait for the step before; preview then apply; r
   assert.equal(gas.raw('releaseApply', {}, PREP).code, 'FORBIDDEN');
 });
 
+test('snooze: 1 to 5 days with a logged action, only on the document check / client call / 8879; returns on its date; report', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8301', business_name: 'Snooze Co', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8301', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A } }).project;
+  const tasks = gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const check = tasks.find(t => /check doc request/i.test(t.title));
+  const other = tasks.find(t => /have doc collection call/i.test(t.title));
+  gas.ctx.Db.update('Tasks', check.task_id, { assignee_email: ADV_A });
+  const mine = () => asUser(gas, ADV_A, () => gas.call('bootstrap', {}));
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+  // validation
+  assert.throws(() => gas.call('snoozeTask', { task_id: check.task_id, days: 6, action: 'CALL' }, ADV_A), /1 to 5/);
+  assert.throws(() => gas.call('snoozeTask', { task_id: check.task_id, days: 3, action: '' }, ADV_A), /what you did/);
+  assert.throws(() => gas.call('snoozeTask', { task_id: other.task_id, days: 3, action: 'CALL' }, ADV_A), /can't be snoozed/);
+  assert.equal(gas.raw('snoozeTask', { task_id: check.task_id, days: 3, action: 'CALL' }, PREP).code, 'FORBIDDEN');
+  // snooze: leaves My Tasks, shows under Snoozed, report lists it
+  gas.call('snoozeTask', { task_id: check.task_id, days: 3, action: 'TEXT', note: 'waiting on 1099s' }, ADV_A);
+  const b = mine();
+  assert.ok(!b.myTasks.some(t => t.task_id === check.task_id));
+  assert.ok(b.snoozed_mine.some(t => t.task_id === check.task_id));
+  const rep = gas.call('snoozedReport', {});
+  assert.equal(rep.rows.length, 1);
+  assert.equal(rep.rows[0].returns, gas.ctx.addDays_(gas.ctx.todayIso_(), 3));
+  assert.match(rep.rows[0].last_action, /Sent a text: waiting on 1099s/);
+  assert.ok(gas.ctx.Db.where('AuditLog', r => r.action === 'Snoozed task' && r.entity_id === p.project_id).length === 1);
+  // it comes back on its date by itself
+  gas.ctx.Db.update('Tasks', check.task_id, { snoozed_until: gas.ctx.addDays_(gas.ctx.todayIso_(), -1) });
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+  // bring back now
+  gas.call('snoozeTask', { task_id: check.task_id, days: 1, action: 'MESSAGE' }, ADV_A);
+  gas.call('unsnoozeTask', { task_id: check.task_id }, ADV_A);
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+});
+
 test('detach: a pending cancellation card shows the pro as Pending detach; keep or withdraw restores the old status', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '9001', business_name: 'Detach Co', lifecycle_status: 'ACTIVE_PROJECT', assigned_advisor_email: ADV_A } });

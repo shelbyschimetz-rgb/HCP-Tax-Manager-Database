@@ -18,6 +18,7 @@ let state = {
   pros: [],
   projects: [],
   myTasks: [],
+  snoozedMine: [],
   inbox: [],
   notices: [],
   cancelReviews: [],
@@ -64,6 +65,7 @@ export function applyBoot(data) {
     pros: data.pros || [],
     projects: data.projects || [],
     myTasks: data.myTasks || [],
+    snoozedMine: data.snoozed_mine || [],
     inbox: data.inbox || [],
     notices: data.notices || [],
     cancelReviews: data.cancel_reviews || [],
@@ -418,6 +420,21 @@ function cascadeLocal(task, status) {
     }
   }
   return changes;
+}
+
+/** Snooze a task for 1 to 5 days with what was done. The server hides it and brings it back on the date. */
+export function snoozeTask(task, days, action, note) {
+  return mutate({
+    label: 'task', what: task.title, action: 'snoozeTask', payload: { task_id: task.task_id, days, action, note },
+    apply: (d) => { if (d && d.task) mergeTasks([d.task]); refreshAll(); },
+  }).catch(() => {});
+}
+
+export function unsnoozeTask(task) {
+  return mutate({
+    label: 'task', what: task.title, action: 'unsnoozeTask', payload: { task_id: task.task_id },
+    apply: (d) => { if (d && d.task) mergeTasks([d.task]); refreshAll(); },
+  }).catch(() => {});
 }
 
 /** "Not needed": the existing SKIPPED status with an optional note for the audit log. Never shown as done. */

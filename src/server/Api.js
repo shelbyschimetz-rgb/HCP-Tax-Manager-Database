@@ -68,6 +68,9 @@ var API_ACTIONS = {
   setTaskStatus: M(function (p) {
     if (p.status === 'SKIPPED' && !String(p.reason || '').trim()) throw new AppError('Add a short reason for marking this task not needed.', 'VALIDATION');
     return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
+  snoozeTask: M(function (p, me) { return Snooze.set(p.task_id, p.days, p.action, p.note, me); }),
+  unsnoozeTask: M(function (p, me) { return Snooze.clear(p.task_id, me); }),
+  snoozedReport: R(function () { return Snooze.report(); }),
   createTask: M(function (p) { return Tasks.create(p); }),
   updateTask: M(function (p) { return Tasks.update(p.task_id, p.patch || {}, p.row_version); }),
   deleteTask: M(function (p) { return Tasks.remove(p.task_id); }),
@@ -218,6 +221,7 @@ var Boot = {
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
       if (Release.held(t, taskBy)) return false; // waiting on the step before it
+      if (Snooze.isSnoozed(t)) return false; // snoozed until its date
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;
       var rec = t.entity_type === 'PRO' ? proBy[t.entity_id] : projBy[t.entity_id];
@@ -237,6 +241,9 @@ var Boot = {
       pros: pros,
       projects: projects,
       myTasks: myTasks,
+      snoozed_mine: tasks.filter(function (t) {
+        return t.assignee_email === me.email && Snooze.isSnoozed(t) && projBy[t.entity_id] && !projBy[t.entity_id].archived;
+      }).map(function (t) { return Boot.decorateTask(t, proBy, projBy, taskBy, prog, secProg); }),
       inbox: Sfdc.inbox(),
       notices: Notices.forMe(me.email),
       cancel_reviews: Churn.pendingFor(me),

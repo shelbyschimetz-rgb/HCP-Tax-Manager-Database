@@ -47,6 +47,7 @@ var Digest = (function () {
   function live(ctx, t) {
     var rec = t.entity_type === 'PRO' ? ctx.pros[t.entity_id] : ctx.projects[t.entity_id];
     if (Release.held(t, ctx.taskBy)) return false; // waiting on the step before it
+    if (Snooze.isSnoozed(t, ctx.today)) return false;
     return rec && !rec.archived;
   }
 
