@@ -46,7 +46,6 @@ var Tasks = (function () {
     switch (anchor) {
       case 'CLAIMED_AT': return rec.onboarding_claimed_at ? String(rec.onboarding_claimed_at).slice(0, 10) : todayIso_();
       case 'PROJECT_START': return rec.project_start_date || (rec.created_at ? String(rec.created_at).slice(0, 10) : todayIso_());
-      case 'DOC_REQUEST_SENT': return rec.doc_request_sent_at ? String(rec.doc_request_sent_at).slice(0, 10) : '';
       case 'FILING_DEADLINE': return rec.filing_deadline || '';
       case 'EFILE_DATE': return rec.efile_date || '';
       default: return '';
@@ -204,6 +203,7 @@ var Tasks = (function () {
         if (!allDone && parent.status === 'DONE') { var q = setStatusRaw(parent, 'IN_PROGRESS'); if (q) changed.push(q); }
       }
     }
+    changed.slice().forEach(function (c) { if (c.status === 'DONE' || c.status === 'SKIPPED') changed = changed.concat(Release.onClosed(c)); });
     if (status === 'SKIPPED') {
       Audit.log(t.entity_type, t.entity_id, 'Marked task not needed', 'task', t.title, String(reason || '').slice(0, 200));
     } else {

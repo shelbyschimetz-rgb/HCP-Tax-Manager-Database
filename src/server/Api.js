@@ -136,9 +136,9 @@ var API_ACTIONS = {
   taskCleanup: ADMIN_M(function (p) { return TaskCleanup.run(p.scope); }),
   bkReassignPreview: ADMIN_R(function (p) { return BkReassign.preview({ setProFields: !!p.setProFields }); }),
   bkReassign: ADMIN_M(function (p) { return BkReassign.run({ setProFields: !!p.setProFields }); }),
-  docRequestPreview: ADMIN_R(function (p) { return DocRequest.plan(p.sections); }),
-  docRequestApply: ADMIN_M(function (p) { return DocRequest.run(p.sections); }),
-  docRequestUndo: ADMIN_M(function () { return DocRequest.undo(); }),
+  releasePreview: ADMIN_R(function () { return Release.plan(); }),
+  releaseApply: ADMIN_M(function () { return Release.run(); }),
+  releaseUndo: ADMIN_M(function () { return Release.undo(); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
@@ -217,7 +217,7 @@ var Boot = {
     var cutoff = addDays_(today, -14);
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
-      if (DocRequest.waiting(t)) return false; // prep work waits for the document request email
+      if (Release.held(t, taskBy)) return false; // waiting on the step before it
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;
       var rec = t.entity_type === 'PRO' ? proBy[t.entity_id] : projBy[t.entity_id];
@@ -373,7 +373,7 @@ var Boot = {
       export: Exports.status(),
       feedback_email: Feedback.recipient(),
       game: Game.settings(),
-      doc_request: DocRequest.status(),
+      release: Release.status(),
       digest: Digest.status(),
       churn: (function () {
         var c = Churn.config();

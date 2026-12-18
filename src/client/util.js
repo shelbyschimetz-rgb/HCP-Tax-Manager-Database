@@ -23,7 +23,7 @@ export const ROLE_LABELS = {
 };
 
 export const ANCHOR_LABELS = {
-  CLAIMED_AT: 'Onboarding claimed', PROJECT_START: 'Project start', DOC_REQUEST_SENT: 'Doc request email sent', FILING_DEADLINE: 'Filing deadline', EFILE_DATE: 'E-file date', NONE: 'No due date',
+  CLAIMED_AT: 'Onboarding claimed', PROJECT_START: 'Project start', RELEASED: 'When the step before is done', FILING_DEADLINE: 'Filing deadline', EFILE_DATE: 'E-file date', NONE: 'No due date',
 };
 
 export function sectionLabel(s) {

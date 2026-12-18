@@ -1406,61 +1406,70 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
 
 /* ------------------------------------------------------------------ */
 
-test('doc request: prep tasks wait for the email date; the date gives them due dates; preview then apply; undo', () => {
+test('release order: later steps wait for the step before; preview then apply; release dates them; undo', () => {
   const gas = fresh();
-  gas.call('createPro', { fields: { org_id: '8001', business_name: 'Doc A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
-  gas.call('createPro', { fields: { org_id: '8002', business_name: 'Doc B', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '8001', business_name: 'Rel A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '8002', business_name: 'Rel B', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
   const mk = (org, extra) => gas.call('createProject', { fields: { org_id: org, filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, ...(extra || {}) } }).project;
   const a = mk('8001');
-  const b = mk('8002', { pipeline_status: 'PREP' });
   const tasksOf = (p) => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
-  // a new project starts today, whatever the tax year: early tasks are dated, nothing is held
+  const bySec = (p, sec) => tasksOf(p).filter(t => t.section === sec);
+  const title = (p, re) => tasksOf(p).find(t => re.test(t.title));
+  // a new project starts today: early tasks are dated
   assert.equal(a.project_start_date, gas.ctx.todayIso_());
-  assert.ok(tasksOf(a).filter(t => t.section === 'DOC_GATHERING').every(t => t.due_date));
-  const before = tasksOf(a).map(t => t.due_anchor + t.due_date).join();
+  assert.ok(bySec(a, 'DOC_GATHERING').every(t => t.due_date));
+  const before = tasksOf(a).map(t => t.due_anchor + t.due_date + t.blocked_by).join();
 
-  const pv = gas.call('docRequestPreview', {});
-  assert.deepEqual(pv.rows.map(r => r.project_id), [a.project_id], 'a project already in prep is left alone');
-  assert.ok(pv.totals.tasks > 10 && pv.totals.waiting === pv.totals.tasks && pv.totals.templates > 5);
-  assert.equal(tasksOf(a).map(t => t.due_anchor + t.due_date).join(), before, 'preview wrote nothing');
+  const pv = gas.call('releasePreview', {});
+  assert.equal(pv.missing.length, 0);
+  assert.deepEqual(pv.rows.map(r => r.project_id), [a.project_id]);
+  assert.ok(pv.totals.tasks > 10 && pv.totals.templates > 5);
+  assert.equal(tasksOf(a).map(t => t.due_anchor + t.due_date + t.blocked_by).join(), before, 'preview wrote nothing');
 
-  const run = gas.call('docRequestApply', {});
+  const run = gas.call('releaseApply', {});
   assert.equal(run.projects, 1);
-  const prep = tasksOf(a).filter(t => t.section === 'PREP');
-  assert.ok(prep.length > 3 && prep.every(t => t.due_anchor === 'DOC_REQUEST_SENT' && !t.due_date));
-  assert.ok(tasksOf(a).filter(t => t.section === 'DOC_GATHERING').every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'doc gathering untouched');
-  assert.ok(tasksOf(a).filter(t => t.section === 'EXTENSION').every(t => t.due_date), 'extension untouched');
-  assert.ok(tasksOf(b).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'PROJECT_START'));
-  assert.equal(gas.call('docRequestPreview', {}).totals.tasks, 0, 'second run is a no-op');
+  const review = title(a, /review documents for quality/i);
+  const prep = bySec(a, 'PREP');
+  assert.ok(prep.length > 3 && prep.every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by.includes(review.task_id)));
+  assert.ok(bySec(a, 'DOC_GATHERING').every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'doc gathering untouched');
+  assert.ok(bySec(a, 'EXTENSION').every(t => t.due_date), 'extension untouched');
+  assert.ok(bySec(a, 'FILING_DELIVERY').every(t => t.due_anchor === 'EFILE_DATE'), 'filing stays on the e-file date');
+  assert.equal(gas.call('releasePreview', {}).totals.tasks, 0, 'second run is a no-op');
 
-  // waiting tasks stay out of My Tasks; early ones show
-  const waitingTask = prep[0];
-  const early = tasksOf(a).find(t => t.section === 'DOC_GATHERING');
-  gas.ctx.Db.update('Tasks', waitingTask.task_id, { assignee_email: ADV_A });
+  // held tasks stay out of My Tasks; early ones show
+  const held = prep[0];
+  const early = bySec(a, 'DOC_GATHERING')[0];
+  gas.ctx.Db.update('Tasks', held.task_id, { assignee_email: ADV_A });
   gas.ctx.Db.update('Tasks', early.task_id, { assignee_email: ADV_A });
   const mine = () => asUser(gas, ADV_A, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
-  assert.ok(!mine().includes(waitingTask.task_id));
+  assert.ok(!mine().includes(held.task_id));
   assert.ok(mine().includes(early.task_id));
 
-  // a new project made from the changed templates holds its prep tasks too
-  const c = mk('8001', { tax_year: YR + 1 });
-  assert.ok(tasksOf(c).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'DOC_REQUEST_SENT' && !t.due_date));
+  // finishing the document review releases prep and dates it from today
+  gas.call('setTaskStatus', { task_id: review.task_id, status: 'DONE' });
+  const released = tasksOf(a).filter(t => t.section === 'PREP');
+  assert.ok(released.every(t => t.due_date >= gas.ctx.todayIso_()));
+  assert.ok(mine().includes(held.task_id));
+  // the next step is still held until the one before it is done
+  const self = title(a, /self-review and submit/i);
+  const peer = title(a, /peer review verification/i);
+  assert.ok(peer.blocked_by.includes(self.task_id) && !peer.due_date);
+  const client = bySec(a, 'CLIENT_REVIEW');
+  assert.ok(client.every(t => !t.due_date));
+  // "not needed" releases too
+  gas.call('setTaskStatus', { task_id: self.task_id, status: 'SKIPPED', reason: 'skipped' });
+  assert.ok(gas.ctx.Db.get('Tasks', peer.task_id).due_date);
 
-  // recording the email date dates the prep tasks from it
-  gas.call('updateProject', { project_id: a.project_id, patch: { doc_request_sent_at: '2027-01-10' } });
-  const dated = tasksOf(a).filter(t => t.section === 'PREP');
-  assert.ok(dated.every(t => t.due_date >= '2027-01-10'));
-  assert.ok(mine().includes(waitingTask.task_id));
-  // clearing it makes them wait again
-  gas.call('updateProject', { project_id: a.project_id, patch: { doc_request_sent_at: '' } });
-  assert.ok(tasksOf(a).filter(t => t.section === 'PREP').every(t => !t.due_date));
+  // a new project follows the changed templates
+  const c = mk('8002', { tax_year: YR + 1 });
+  assert.ok(bySec(c, 'PREP').every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by));
 
   // undo puts it all back on project start
-  const u = gas.call('docRequestUndo', {});
-  assert.ok(u.tasks > 10);
-  assert.ok(tasksOf(a).filter(t => t.section === 'PREP').every(t => t.due_anchor === 'PROJECT_START' && t.due_date));
-  assert.equal(gas.call('docRequestPreview', {}).totals.tasks, [...tasksOf(a), ...tasksOf(c)].filter(t => ['PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW'].includes(t.section)).length);
-  assert.equal(gas.raw('docRequestApply', {}, PREP).code, 'FORBIDDEN');
+  const u = gas.call('releaseUndo', {});
+  assert.ok(u.templates > 5);
+  const c2 = tasksOf(c).filter(t => t.section === 'PREP');
+  assert.ok(c2.every(t => t.due_anchor === 'PROJECT_START' && t.due_date && !t.blocked_by));
+  assert.equal(gas.raw('releaseApply', {}, PREP).code, 'FORBIDDEN');
 });
 
 test('detach: a pending cancellation card shows the pro as Pending detach; keep or withdraw restores the old status', () => {
