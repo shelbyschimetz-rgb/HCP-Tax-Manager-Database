@@ -1313,6 +1313,25 @@ test('My Tasks context: stage, docs, progress, past-stage flag; not needed leave
   assert.equal(gas.ctx.Db.get('Tasks', d1.task_id).completed_at || '', '');
 });
 
+test('not needed: reason required, releases tasks waiting on it, can be undone', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '7302', business_name: 'Release Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '7302', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  const a = gas.call('createTask', { entity_type: 'PROJECT', entity_id: p.project_id, section: 'GENERAL', title: 'First step', assignee_email: ADV_A });
+  const b = gas.call('createTask', { entity_type: 'PROJECT', entity_id: p.project_id, section: 'GENERAL', title: 'Next step', assignee_email: ADV_A });
+  gas.call('updateTask', { task_id: b.task_id, patch: { blocked_by: a.task_id } });
+  const blocked = () => gas.call('bootstrap', {}, ADV_A).myTasks.find(t => t.task_id === b.task_id).blocked_count;
+  assert.equal(blocked(), 1);
+  assert.throws(() => gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED' }), /reason/i);
+  assert.throws(() => gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED', reason: '   ' }), /reason/i);
+  assert.equal(blocked(), 1, 'a refused change releases nothing');
+  gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED', reason: 'client has no extension' });
+  assert.equal(blocked(), 0, 'next task is released');
+  assert.ok(gas.ctx.Db.list('AuditLog').some(x => x.action === 'Marked task not needed' && x.to_value === 'client has no extension'));
+  gas.call('setTaskStatus', { task_id: a.task_id, status: 'NOT_STARTED' });
+  assert.equal(blocked(), 1, 'undo puts the wait back');
+});
+
 test('bookkeeper reassign: one-time move of unassigned BK tasks to ES / advisor, audited, idempotent', () => {
   const gas = fresh();
   const ES1 = 'erin.es@housecallpro.com';

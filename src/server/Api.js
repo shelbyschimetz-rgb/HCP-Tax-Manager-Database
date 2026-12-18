@@ -65,7 +65,9 @@ var API_ACTIONS = {
   restoreProject: M(function (p) { return Projects.restore(p.project_id); }),
 
   /* ---- tasks ---- */
-  setTaskStatus: M(function (p) { return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
+  setTaskStatus: M(function (p) {
+    if (p.status === 'SKIPPED' && !String(p.reason || '').trim()) throw new AppError('Add a short reason for marking this task not needed.', 'VALIDATION');
+    return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
   createTask: M(function (p) { return Tasks.create(p); }),
   updateTask: M(function (p) { return Tasks.update(p.task_id, p.patch || {}, p.row_version); }),
   deleteTask: M(function (p) { return Tasks.remove(p.task_id); }),
