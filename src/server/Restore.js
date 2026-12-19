@@ -9,11 +9,18 @@
  */
 
 var Restore = (function () {
-  var SECTIONS = ['DOC_GATHERING', 'EXTENSION'];
   var STAGES = ['DOC_GATHERING', 'IN_QUEUE'];
   var OPEN = ['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED'];
 
-  function candidates_() {
+  function dated_(p, mode) {
+    if (mode === 'PROJECT_START') return p;
+    var o = {};
+    for (var k in p) o[k] = p[k];
+    o.project_start_date = todayIso_();
+    return o;
+  }
+
+  function candidates_(mode) {
     var pros = {};
     Db.list('Pros').forEach(function (p) { pros[p.org_id] = p; });
     var tasks = Db.list('Tasks');
@@ -29,15 +36,16 @@ var Restore = (function () {
       var mine = by[p.project_id] || [];
       var openDoc = mine.some(function (t) { return t.section === 'DOC_GATHERING' && OPEN.indexOf(t.status) >= 0; });
       if (openDoc) return;
-      var rows = Tasks.materialize('PROJECT', p, { sections: SECTIONS, dryRun: true });
+      var rows = Tasks.materialize('PROJECT', dated_(p, mode), { dryRun: true });
       if (!rows.length) return;
       out.push({ project: p, pro: pros[p.org_id], rows: rows, existing: mine.length });
     });
     return out;
   }
 
-  function plan() {
-    var c = candidates_();
+  function plan(mode) {
+    mode = mode === 'PROJECT_START' ? 'PROJECT_START' : 'TODAY';
+    var c = candidates_(mode);
     var total = 0;
     var rows = c.map(function (x) {
       total += x.rows.length;
@@ -46,30 +54,31 @@ var Restore = (function () {
         tax_year: x.project.tax_year, stage: x.project.pipeline_status, advisor: x.project.tax_advisor_email || '',
         has_tasks: x.existing, add: x.rows.length,
         waiting: x.rows.filter(function (r) { return r.due_anchor === 'RELEASED' && r.blocked_by; }).length,
-        overdue: x.rows.filter(function (r) { return r.due_date && r.due_date < todayIso_(); }).length,
+        overdue: x.rows.filter(function (r) { return r.due_date && r.due_date < todayIso_() && !(r.due_anchor === 'RELEASED' && r.blocked_by); }).length,
       };
     }).sort(function (a, b) { return (a.business_name || '').localeCompare(b.business_name || ''); });
     return {
-      totals: { projects: rows.length, tasks: total, empty_projects: rows.filter(function (r) { return !r.has_tasks; }).length,
+      totals: { projects: rows.length, tasks: total, waiting: rows.reduce(function (n, r) { return n + r.waiting; }, 0), empty_projects: rows.filter(function (r) { return !r.has_tasks; }).length,
         overdue: rows.reduce(function (n, r) { return n + r.overdue; }, 0) },
-      rows: rows.slice(0, 600), today: todayIso_(),
+      rows: rows.slice(0, 600), today: todayIso_(), mode: mode,
     };
   }
 
-  function run() {
-    var c = candidates_();
+  function run(mode) {
+    mode = mode === 'PROJECT_START' ? 'PROJECT_START' : 'TODAY';
+    var c = candidates_(mode);
     var ranAt = nowIso_();
     var ids = [];
     var count = 0;
     c.forEach(function (x) {
-      var made = Tasks.materialize('PROJECT', x.project, { sections: SECTIONS });
+      var made = Tasks.materialize('PROJECT', dated_(x.project, mode), {});
       count += made.length;
       if (made.length) ids.push(x.project.project_id);
     });
     var text = ids.join(',');
-    setProp_(PROP.LAST_RESTORE, JSON.stringify({ ran_at: ranAt, by: Identity.currentEmail(), projects: ids.length, tasks: count, ids: text.length < 8000 ? ids : [] }));
+    setProp_(PROP.LAST_RESTORE, JSON.stringify({ mode: mode, ran_at: ranAt, by: Identity.currentEmail(), projects: ids.length, tasks: count, ids: text.length < 8000 ? ids : [] }));
     if (text.length >= 8000) setProp_(PROP.LAST_RESTORE + '_IDS', text);
-    return { ran_at: ranAt, projects: ids.length, tasks: count };
+    return { ran_at: ranAt, projects: ids.length, tasks: count, mode: mode };
   }
 
   /** Remove what the last restore added, if it is still untouched (not started). */
@@ -81,11 +90,11 @@ var Restore = (function () {
     var set = {};
     ids.forEach(function (id) { set[id] = true; });
     var drop = Db.where('Tasks', function (t) {
-      return t.entity_type === 'PROJECT' && set[t.entity_id] && SECTIONS.indexOf(t.section) >= 0 &&
+      return t.entity_type === 'PROJECT' && set[t.entity_id] && t.template_id &&
         String(t.created_at) >= last.ran_at && t.status === 'NOT_STARTED' && Number(t.row_version) <= 1;
     }).map(function (t) { return t.task_id; });
     var kept = Db.where('Tasks', function (t) {
-      return t.entity_type === 'PROJECT' && set[t.entity_id] && SECTIONS.indexOf(t.section) >= 0 && String(t.created_at) >= last.ran_at;
+      return t.entity_type === 'PROJECT' && set[t.entity_id] && t.template_id && String(t.created_at) >= last.ran_at;
     }).length - drop.length;
     Db.removeMany('Tasks', drop);
     var now = nowIso_(), me = Identity.currentEmail();

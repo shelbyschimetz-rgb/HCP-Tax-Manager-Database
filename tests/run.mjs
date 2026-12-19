@@ -1406,7 +1406,7 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
 
 /* ------------------------------------------------------------------ */
 
-test('restore: brings back only document gathering and extension tasks; preview writes nothing; done steps stay; undo removes', () => {
+test('restore: brings back the full task set with later steps waiting; dating option; preview writes nothing; done steps stay; undo removes', () => {
   const gas = fresh();
   gas.call('releaseApply', {}); // templates follow the release order
   gas.call('createPro', { fields: { org_id: '8101', business_name: 'Rest A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
@@ -1421,10 +1421,13 @@ test('restore: brings back only document gathering and extension tasks; preview 
   const pv = gas.call('restorePreview', {});
   assert.equal(pv.totals.projects, 1);
   assert.equal(tasksOf().length, 1, 'preview wrote nothing');
-  const run = gas.call('restoreApply', {});
+  const run = gas.call('restoreApply', { mode: 'TODAY' });
   assert.equal(run.projects, 1);
   const after = tasksOf();
-  assert.ok(after.every(t => t.section === 'DOC_GATHERING' || t.section === 'EXTENSION'), 'no prep or later tasks come back');
+  assert.ok(after.some(t => t.section === 'PREP') && after.some(t => t.section === 'FILING_DELIVERY'), 'later sections come back too');
+  const prepT = after.filter(t => t.section === 'PREP');
+  assert.ok(prepT.every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by), 'prep comes back waiting');
+  assert.ok(after.filter(t => t.due_anchor === 'PROJECT_START').every(t => t.due_date >= gas.ctx.todayIso_()), 'dated from the day it is applied');
   assert.equal(after.filter(t => t.template_id === doneKeep.template_id).length, 1, 'the done step is not duplicated');
   const review = after.find(t => /review documents for quality/i.test(t.title));
   const thanks = after.find(t => /thanking for documents/i.test(t.title));
@@ -1433,6 +1436,10 @@ test('restore: brings back only document gathering and extension tasks; preview 
   const undo = gas.call('restoreUndo', {});
   assert.equal(tasksOf().length, 1);
   assert.equal(undo.removed, run.tasks);
+  // dating from the project start instead
+  gas.call('restoreApply', { mode: 'PROJECT_START' });
+  const rev = tasksOf().find(t => /review documents for quality/i.test(t.title));
+  assert.equal(rev.due_date, gas.ctx.addDays_(p.project_start_date, rev.offset_days));
 });
 
 test('waiting tasks stay out of My Tasks, the morning digest and overdue counts, and show in the project', () => {

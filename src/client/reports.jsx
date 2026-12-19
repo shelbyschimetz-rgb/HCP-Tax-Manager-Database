@@ -511,15 +511,16 @@ function RestoreCard({ s }) {
   const [plan, setPlan] = React.useState(null);
   const [done, setDone] = React.useState(null);
   const [busy, setBusy] = React.useState('');
-  async function preview() {
+  const [mode, setMode] = React.useState('TODAY');
+  async function preview(m) {
     setBusy('preview'); setDone(null);
-    try { setPlan(await api('restorePreview', {})); } catch (e) { toast('error', e.message); }
+    try { setPlan(await api('restorePreview', { mode: m || mode })); } catch (e) { toast('error', e.message); }
     setBusy('');
   }
   async function apply() {
     setBusy('run');
     try {
-      const r = await mutate({ label: 'restore tasks', what: 'restore tasks', action: 'restoreApply', payload: {} });
+      const r = await mutate({ label: 'restore tasks', what: 'restore tasks', action: 'restoreApply', payload: { mode } });
       setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
     } catch (e) { /* toast */ }
     setBusy('');
@@ -537,14 +538,20 @@ function RestoreCard({ s }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Bring back document gathering tasks</h3>
-      <p className="muted small">Finds projects in Doc gathering or In queue that have no open document gathering task and adds the Document Gathering and Extension tasks they are missing, dated from the project. Steps a project already has are left alone, and nothing from tax return preparation onward is added. The thank-you email waits for the document review. Nothing changes until you apply.</p>
+      <p className="muted small">Finds projects in Doc gathering or In queue that have no open document gathering task and adds the tasks they are missing from the current templates. Steps a project already has are left alone. Later steps come back waiting on the step before, so you see them in the project but not in My Tasks, the daily email or overdue counts. Nothing changes until you apply.</p>
+      <div className="small" style={{ marginBottom: 8 }}>
+        <strong>Date the restored tasks from:</strong>{' '}
+        <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> the day I apply (recommended)</label>
+        <label><input type="radio" checked={mode === 'PROJECT_START'} onChange={() => { setMode('PROJECT_START'); setPlan(null); }} /> the project start date</label>
+        <div className="muted">Deadline and e-file tasks keep their real dates either way.</div>
+      </div>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        <button className="btn" disabled={!!busy} onClick={() => preview()}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
         {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo the last restore'}</button>}
       </div>
       {plan && (
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
-          <div><strong>{t.tasks}</strong> tasks would be added to <strong>{t.projects}</strong> projects ({t.empty_projects} have no tasks at all). {t.overdue} would be overdue, since they are dated from the project start.</div>
+          <div><strong>{t.tasks}</strong> tasks would be added to <strong>{t.projects}</strong> projects ({t.empty_projects} have no tasks at all). {t.waiting} of them come back waiting on an earlier step. {t.overdue} would be overdue.</div>
           {plan.rows.length > 0 && (
             <div style={{ maxHeight: 260, overflow: 'auto' }}>
               <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Advisor</th><th>Tasks now</th><th>Add</th></tr></thead>
