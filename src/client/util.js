@@ -189,8 +189,3 @@ export function isWaiting(task, all) {
     return b && b.status !== 'DONE' && b.status !== 'SKIPPED';
   });
 }
-
-/** A filing or delivery task that has no date yet because the return has no e-file date. */
-export function isWaitingEfile(task) {
-  return !!task && task.due_anchor === 'EFILE_DATE' && !task.due_date && task.status !== 'DONE' && task.status !== 'SKIPPED';
-}

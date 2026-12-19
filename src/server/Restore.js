@@ -55,11 +55,10 @@ var Restore = (function () {
         has_tasks: x.existing, add: x.rows.length,
         waiting: x.rows.filter(function (r) { return r.due_anchor === 'RELEASED' && r.blocked_by; }).length,
         overdue: x.rows.filter(function (r) { return r.due_date && r.due_date < todayIso_() && !(r.due_anchor === 'RELEASED' && r.blocked_by); }).length,
-        waiting_efile: x.rows.filter(function (r) { return r.due_anchor === 'EFILE_DATE' && !r.due_date; }).length,
       };
     }).sort(function (a, b) { return (a.business_name || '').localeCompare(b.business_name || ''); });
     return {
-      totals: { projects: rows.length, tasks: total, waiting: rows.reduce(function (n, r) { return n + r.waiting; }, 0), waiting_efile: rows.reduce(function (n, r) { return n + r.waiting_efile; }, 0), empty_projects: rows.filter(function (r) { return !r.has_tasks; }).length,
+      totals: { projects: rows.length, tasks: total, waiting: rows.reduce(function (n, r) { return n + r.waiting; }, 0), empty_projects: rows.filter(function (r) { return !r.has_tasks; }).length,
         overdue: rows.reduce(function (n, r) { return n + r.overdue; }, 0) },
       rows: rows.slice(0, 600), today: todayIso_(), mode: mode,
     };
