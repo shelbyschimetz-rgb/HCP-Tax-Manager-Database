@@ -77,13 +77,15 @@ var Game = (function () {
     var projects = {};
     Db.list('Projects').forEach(function (p) { projects[p.project_id] = p; });
 
-    Db.list('Tasks').forEach(function (t) {
+    var allTasks = Db.list('Tasks');
+    var taskBy = Release.indexTasks(allTasks);
+    allTasks.forEach(function (t) {
       var rec = t.entity_type === 'PROJECT' ? projects[t.entity_id] : null;
       if (t.status === 'DONE' && t.completed_by && inWindow(t.completed_at)) {
         var onTime = t.due_date && localDate(t.completed_at) <= t.due_date;
         add(t.completed_by, 'tasks', onTime ? P.TASK_ON_TIME : P.TASK_DONE, onTime ? 'tasks_on_time' : null);
       }
-      if (['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED'].indexOf(t.status) >= 0 && t.due_date && t.due_date < today && people[t.assignee_email] && !(rec && rec.archived)) {
+      if (['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED'].indexOf(t.status) >= 0 && t.due_date && t.due_date < today && people[t.assignee_email] && !(rec && rec.archived) && !Release.held(t, taskBy)) {
         people[t.assignee_email].stats.overdue_open++;
       }
     });

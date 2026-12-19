@@ -180,16 +180,12 @@ export function safeUrl(u) {
 
 export function cx(...parts) { return parts.filter(Boolean).join(' '); }
 
-/** Tasks held back until the step before them is done (and their subtasks). Same rule as the server's Release.held. */
-export function waitingSet(all) {
-  const byId = {};
-  all.forEach((t) => { byId[t.task_id] = t; });
-  const open = (t) => t.status !== 'DONE' && t.status !== 'SKIPPED';
-  const set = new Set();
-  all.forEach((t) => {
-    if (t.due_anchor !== 'RELEASED' || !open(t) || !t.blocked_by) return;
-    if (String(t.blocked_by).split(',').some((id) => id && byId[id] && open(byId[id]))) set.add(t.task_id);
+/** True for a task on the release order whose earlier step is still open. Same rule as the server's Release.held. */
+export function isWaiting(task, all) {
+  if (!task || task.due_anchor !== 'RELEASED' || !task.blocked_by) return false;
+  if (task.status === 'DONE' || task.status === 'SKIPPED') return false;
+  return String(task.blocked_by).split(',').some((id) => {
+    const b = id && all.find((t) => t.task_id === id);
+    return b && b.status !== 'DONE' && b.status !== 'SKIPPED';
   });
-  all.forEach((t) => { if (t.parent_task_id && set.has(t.parent_task_id)) set.add(t.task_id); });
-  return set;
 }

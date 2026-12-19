@@ -1435,6 +1435,25 @@ test('restore: brings back only document gathering and extension tasks; preview 
   assert.equal(undo.removed, run.tasks);
 });
 
+test('waiting tasks stay out of My Tasks, the morning digest and overdue counts, and show in the project', () => {
+  const gas = fresh();
+  gas.call('releaseApply', {});
+  gas.call('createPro', { fields: { org_id: '8201', business_name: 'Wait Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8201', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const tasks = () => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const prep = tasks().find(t => t.section === 'PREP');
+  const past = gas.ctx.addDays_(gas.ctx.todayIso_(), -3);
+  assert.ok(prep.blocked_by && prep.due_anchor === 'RELEASED');
+  // even with a stale date and an owner, it is held back from the daily lists
+  gas.ctx.Db.update('Tasks', prep.task_id, { assignee_email: PREP, due_date: past });
+  const mine = asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  assert.ok(!mine.includes(prep.task_id), 'not in My Tasks');
+  assert.doesNotMatch(gas.call('digestPreview', {}, PREP).text, new RegExp(prep.title.replace(/[^\w ]/g, '.')), 'not in the morning digest');
+  assert.equal((gas.ctx.Game.scores().people.find(x => x.email === PREP) || { stats: {} }).stats.overdue_open || 0, 0, 'not an overdue task');
+  // still in the project's task list
+  assert.ok(gas.call('getProjectDetail', { project_id: p.project_id }).tasks.some(t => t.task_id === prep.task_id));
+});
+
 test('release order: later steps wait for the step before; preview then apply; release dates them; undo', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '8001', business_name: 'Rel A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
