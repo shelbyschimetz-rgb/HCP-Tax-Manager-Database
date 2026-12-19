@@ -30,8 +30,10 @@ var Release = (function () {
 
   function closed(t) { return !t || t.status === 'DONE' || t.status === 'SKIPPED'; }
 
-  /** True when the task is on the release order, is open, and something it waits on is still open. */
+  /** True when the task is on the release order, is open, and something it waits on is still open.
+   *  A filing or delivery task with no e-file date yet is held too, and is dated when the date is set. */
   function held(t, byId) {
+    if (t && t.due_anchor === 'EFILE_DATE' && !t.due_date && OPEN_TASK.indexOf(t.status) >= 0) return true;
     if (!t || t.due_anchor !== ANCHOR || OPEN_TASK.indexOf(t.status) < 0 || !t.blocked_by) return false;
     return String(t.blocked_by).split(',').some(function (id) { return id && byId[id] && !closed(byId[id]); });
   }

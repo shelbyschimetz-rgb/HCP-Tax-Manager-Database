@@ -318,7 +318,12 @@ test('my tasks + progress in bootstrap', () => {
   const mine = tasks.filter(t => t.assignee_email === PREP);
   gas.call('setTaskStatus', { task_id: mine[0].task_id, status: 'DONE' }, PREP);
   const boot = gas.call('bootstrap', {}, PREP);
-  assert.equal(boot.myTasks.length, mine.length);
+  // filing tasks with no e-file date yet are held back until the date is set
+  const undatedFiling = mine.filter(t => t.due_anchor === 'EFILE_DATE' && !t.due_date);
+  assert.ok(undatedFiling.length > 0);
+  assert.equal(boot.myTasks.length, mine.length - undatedFiling.length);
+  gas.call('updateProject', { project_id: project.project_id, patch: { efile_date: '2027-03-01' }, row_version: project.row_version });
+  assert.equal(gas.call('bootstrap', {}, PREP).myTasks.length, mine.length, 'setting the e-file date releases them');
   assert.ok(boot.myTasks.every(t => t.biz === 'Seven' && t.project_id === project.project_id));
   const proj = boot.projects.find(p => p.project_id === project.project_id);
   assert.equal(proj.progress, Math.round(100 / 25));

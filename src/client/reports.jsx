@@ -551,7 +551,7 @@ function RestoreCard({ s }) {
       </div>
       {plan && (
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
-          <div><strong>{t.tasks}</strong> tasks would be added to <strong>{t.projects}</strong> projects ({t.empty_projects} have no tasks at all). {t.waiting} of them come back waiting on an earlier step. {t.overdue} would be overdue.</div>
+          <div><strong>{t.tasks}</strong> tasks would be added to <strong>{t.projects}</strong> projects ({t.empty_projects} have no tasks at all). {t.waiting} of them come back waiting on an earlier step and {t.waiting_efile} filing tasks wait for an e-file date. {t.overdue} would be overdue.</div>
           {plan.rows.length > 0 && (
             <div style={{ maxHeight: 260, overflow: 'auto' }}>
               <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Advisor</th><th>Tasks now</th><th>Add</th></tr></thead>
