@@ -327,6 +327,7 @@ export function Settings() {
       </div>
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
+        <ReleaseCard s={s} />
         <TaskCleanupCard />
         <BkReassignCard />
         <DigestCard s={s} f={f} set={set} save={save} />
@@ -437,6 +438,70 @@ function ChurnCard({ s, f, set, onSaved }) {
 }
 
 /* ---------------- Fresh start for tasks ---------------- */
+
+/* ---------------- Later steps wait for the step before ---------------- */
+
+function ReleaseCard({ s }) {
+  const g = s.release || { last: null };
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  async function preview() {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('releasePreview', {})); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'release order', what: 'release order', action: 'releaseApply', payload: {} });
+      setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function undo() {
+    if (!window.confirm('Put the templates and the waiting tasks back on project start?')) return;
+    setBusy('undo');
+    try {
+      const r = await mutate({ label: 'release order undo', what: 'release order undo', action: 'releaseUndo', payload: {} });
+      setDone({ kind: 'undo', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const t = plan && plan.totals;
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Later steps wait for the step before</h3>
+      <p className="muted small">Document gathering and the extension decision start with the project. Tax return preparation appears when "Review documents for quality and completeness" is done. Peer review appears when the self-review is submitted, and client review when the peer-review changes are applied. Filing and delivery stay on the e-file date. Waiting tasks stay out of My Tasks and the daily email, and get a due date the day they are released. Marking a step "Not needed" releases what waits on it. New projects follow this once you apply it here. Nothing changes until you apply.</p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo: back to project start'}</button>}
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{t.tasks}</strong> open tasks on <strong>{t.projects}</strong> projects would wait for the step before them. <strong>{t.templates}</strong> templates change for new projects. Tasks whose earlier step is already done are left alone, and so are tasks already started.</div>
+          {plan.missing.length > 0 && <div className="small muted">Not found in the templates (renamed or removed): {plan.missing.join('; ')}. Those steps are skipped.</div>}
+          {plan.rows.length > 0 && (
+            <div style={{ maxHeight: 260, overflow: 'auto' }}>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Advisor</th><th>Tasks that will wait</th></tr></thead>
+                <tbody>{plan.rows.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td>{r.tax_year}</td><td>{label('PIPELINE_STATUS', r.stage)}</td><td>{r.advisor || '—'}</td><td>{r.tasks}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {t.tasks + t.templates > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Change ' + t.tasks + ' tasks and ' + t.templates + ' templates? Make a copy of the database sheet first. Undo is on this card.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Apply'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to change.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Put back ' : 'Changed '}{done.tasks} tasks on {done.projects} projects and {done.templates} templates.</div>}
+      {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.tasks} tasks on {g.last.projects} projects, {g.last.templates} templates.</p>}
+    </div>
+  );
+}
 
 function TaskCleanupCard() {
   const teamBy = useStore((st) => st.teamBy);

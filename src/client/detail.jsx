@@ -591,7 +591,9 @@ export function ProjectDetail({ projectId, inDrawer }) {
 
       {tab === 'tasks' && (
         <div className="det-grid">
-          <div className="det-main"><TaskList entityType="PROJECT" entityId={projectId} tasks={tasks} loading={!detail} /></div>
+          <div className="det-main">
+            <TaskList entityType="PROJECT" entityId={projectId} tasks={tasks} loading={!detail} />
+          </div>
           <div className="det-side"><ProjectSideMeta project={p} pro={pro} /></div>
         </div>
       )}

@@ -65,7 +65,12 @@ var API_ACTIONS = {
   restoreProject: M(function (p) { return Projects.restore(p.project_id); }),
 
   /* ---- tasks ---- */
-  setTaskStatus: M(function (p) { return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
+  setTaskStatus: M(function (p) {
+    if (p.status === 'SKIPPED' && !String(p.reason || '').trim()) throw new AppError('Add a short reason for marking this task not needed.', 'VALIDATION');
+    return { tasks: Tasks.setStatus(p.task_id, p.status, p.row_version, p.reason) }; }),
+  snoozeTask: M(function (p, me) { return Snooze.set(p.task_id, p.days, p.action, p.note, me); }),
+  unsnoozeTask: M(function (p, me) { return Snooze.clear(p.task_id, me); }),
+  snoozedReport: R(function () { return Snooze.report(); }),
   createTask: M(function (p) { return Tasks.create(p); }),
   updateTask: M(function (p) { return Tasks.update(p.task_id, p.patch || {}, p.row_version); }),
   deleteTask: M(function (p) { return Tasks.remove(p.task_id); }),
@@ -134,6 +139,9 @@ var API_ACTIONS = {
   taskCleanup: ADMIN_M(function (p) { return TaskCleanup.run(p.scope); }),
   bkReassignPreview: ADMIN_R(function (p) { return BkReassign.preview({ setProFields: !!p.setProFields }); }),
   bkReassign: ADMIN_M(function (p) { return BkReassign.run({ setProFields: !!p.setProFields }); }),
+  releasePreview: ADMIN_R(function () { return Release.plan(); }),
+  releaseApply: ADMIN_M(function () { return Release.run(); }),
+  releaseUndo: ADMIN_M(function () { return Release.undo(); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
@@ -212,6 +220,8 @@ var Boot = {
     var cutoff = addDays_(today, -14);
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
+      if (Release.held(t, taskBy)) return false; // waiting on the step before it
+      if (Snooze.isSnoozed(t)) return false; // snoozed until its date
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;
       var rec = t.entity_type === 'PRO' ? proBy[t.entity_id] : projBy[t.entity_id];
@@ -231,6 +241,9 @@ var Boot = {
       pros: pros,
       projects: projects,
       myTasks: myTasks,
+      snoozed_mine: tasks.filter(function (t) {
+        return t.assignee_email === me.email && Snooze.isSnoozed(t) && projBy[t.entity_id] && !projBy[t.entity_id].archived;
+      }).map(function (t) { return Boot.decorateTask(t, proBy, projBy, taskBy, prog, secProg); }),
       inbox: Sfdc.inbox(),
       notices: Notices.forMe(me.email),
       cancel_reviews: Churn.pendingFor(me),
@@ -367,6 +380,7 @@ var Boot = {
       export: Exports.status(),
       feedback_email: Feedback.recipient(),
       game: Game.settings(),
+      release: Release.status(),
       digest: Digest.status(),
       churn: (function () {
         var c = Churn.config();

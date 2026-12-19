@@ -18,6 +18,7 @@ const PEER = 'casey.peer@housecallpro.com';
 const BK = 'devon.bk@housecallpro.com';
 
 const YR = new Date().getFullYear();
+const asUser = (gas, email, fn) => { gas.setUser(email); try { return fn(); } finally { gas.setUser(ADMIN); } };
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
@@ -1312,6 +1313,25 @@ test('My Tasks context: stage, docs, progress, past-stage flag; not needed leave
   assert.equal(gas.ctx.Db.get('Tasks', d1.task_id).completed_at || '', '');
 });
 
+test('not needed: reason required, releases tasks waiting on it, can be undone', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '7302', business_name: 'Release Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '7302', filing_type: 'F1040_SCHC', tax_year: 2025 } }).project;
+  const a = gas.call('createTask', { entity_type: 'PROJECT', entity_id: p.project_id, section: 'GENERAL', title: 'First step', assignee_email: ADV_A });
+  const b = gas.call('createTask', { entity_type: 'PROJECT', entity_id: p.project_id, section: 'GENERAL', title: 'Next step', assignee_email: ADV_A });
+  gas.call('updateTask', { task_id: b.task_id, patch: { blocked_by: a.task_id } });
+  const blocked = () => gas.call('bootstrap', {}, ADV_A).myTasks.find(t => t.task_id === b.task_id).blocked_count;
+  assert.equal(blocked(), 1);
+  assert.throws(() => gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED' }), /reason/i);
+  assert.throws(() => gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED', reason: '   ' }), /reason/i);
+  assert.equal(blocked(), 1, 'a refused change releases nothing');
+  gas.call('setTaskStatus', { task_id: a.task_id, status: 'SKIPPED', reason: 'client has no extension' });
+  assert.equal(blocked(), 0, 'next task is released');
+  assert.ok(gas.ctx.Db.list('AuditLog').some(x => x.action === 'Marked task not needed' && x.to_value === 'client has no extension'));
+  gas.call('setTaskStatus', { task_id: a.task_id, status: 'NOT_STARTED' });
+  assert.equal(blocked(), 1, 'undo puts the wait back');
+});
+
 test('bookkeeper reassign: one-time move of unassigned BK tasks to ES / advisor, audited, idempotent', () => {
   const gas = fresh();
   const ES1 = 'erin.es@housecallpro.com';
@@ -1382,6 +1402,138 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
   assert.equal(r.pros_set, 1);
   assert.equal(gas.ctx.Db.get('Pros', '7101').assigned_es_email, 'erin.es@housecallpro.com');
   assert.equal(gas.ctx.Db.get('Tasks', t.task_id).assignee_email, 'erin.es@housecallpro.com');
+});
+
+/* ------------------------------------------------------------------ */
+
+test('release order: later steps wait for the step before; preview then apply; release dates them; undo', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8001', business_name: 'Rel A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '8002', business_name: 'Rel B', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const mk = (org, extra) => gas.call('createProject', { fields: { org_id: org, filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, ...(extra || {}) } }).project;
+  const a = mk('8001');
+  const tasksOf = (p) => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const bySec = (p, sec) => tasksOf(p).filter(t => t.section === sec);
+  const title = (p, re) => tasksOf(p).find(t => re.test(t.title));
+  // a new project starts today: early tasks are dated
+  assert.equal(a.project_start_date, gas.ctx.todayIso_());
+  assert.ok(bySec(a, 'DOC_GATHERING').every(t => t.due_date));
+  const before = tasksOf(a).map(t => t.due_anchor + t.due_date + t.blocked_by).join();
+
+  const pv = gas.call('releasePreview', {});
+  assert.equal(pv.missing.length, 0);
+  assert.deepEqual(pv.rows.map(r => r.project_id), [a.project_id]);
+  assert.ok(pv.totals.tasks > 10 && pv.totals.templates > 5);
+  assert.equal(tasksOf(a).map(t => t.due_anchor + t.due_date + t.blocked_by).join(), before, 'preview wrote nothing');
+
+  const run = gas.call('releaseApply', {});
+  assert.equal(run.projects, 1);
+  const review = title(a, /review documents for quality/i);
+  const prep = bySec(a, 'PREP');
+  const thanks = title(a, /thanking for documents/i);
+  assert.ok(thanks.due_anchor === 'RELEASED' && !thanks.due_date && thanks.blocked_by.includes(review.task_id), 'the thank-you email waits for the document review');
+  assert.ok(prep.length > 3 && prep.every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by.includes(review.task_id)));
+  assert.ok(bySec(a, 'DOC_GATHERING').filter(t => !/thanking/i.test(t.title)).every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'other doc gathering untouched');
+  assert.ok(bySec(a, 'EXTENSION').every(t => t.due_date), 'extension untouched');
+  assert.ok(bySec(a, 'FILING_DELIVERY').every(t => t.due_anchor === 'EFILE_DATE'), 'filing stays on the e-file date');
+  assert.equal(gas.call('releasePreview', {}).totals.tasks, 0, 'second run is a no-op');
+
+  // held tasks stay out of My Tasks; early ones show
+  const held = prep[0];
+  const early = bySec(a, 'DOC_GATHERING')[0];
+  gas.ctx.Db.update('Tasks', held.task_id, { assignee_email: ADV_A });
+  gas.ctx.Db.update('Tasks', early.task_id, { assignee_email: ADV_A });
+  const mine = () => asUser(gas, ADV_A, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  assert.ok(!mine().includes(held.task_id));
+  assert.ok(mine().includes(early.task_id));
+
+  // finishing the document review releases prep and dates it from today
+  gas.call('setTaskStatus', { task_id: review.task_id, status: 'DONE' });
+  const released = tasksOf(a).filter(t => t.section === 'PREP');
+  assert.ok(released.every(t => t.due_date >= gas.ctx.todayIso_()));
+  assert.ok(gas.ctx.Db.get('Tasks', thanks.task_id).due_date, 'thank-you email is dated once the review is done');
+  assert.ok(mine().includes(held.task_id));
+  // the next step is still held until the one before it is done
+  const self = title(a, /self-review and submit/i);
+  const peer = title(a, /peer review verification/i);
+  assert.ok(peer.blocked_by.includes(self.task_id) && !peer.due_date);
+  const client = bySec(a, 'CLIENT_REVIEW');
+  assert.ok(client.every(t => !t.due_date));
+  // "not needed" releases too
+  gas.call('setTaskStatus', { task_id: self.task_id, status: 'SKIPPED', reason: 'skipped' });
+  assert.ok(gas.ctx.Db.get('Tasks', peer.task_id).due_date);
+
+  // a new project follows the changed templates
+  const c = mk('8002', { tax_year: YR + 1 });
+  assert.ok(bySec(c, 'PREP').every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by));
+
+  // undo puts it all back on project start
+  const u = gas.call('releaseUndo', {});
+  assert.ok(u.templates > 5);
+  const c2 = tasksOf(c).filter(t => t.section === 'PREP');
+  assert.ok(c2.every(t => t.due_anchor === 'PROJECT_START' && t.due_date && !t.blocked_by));
+  assert.equal(gas.raw('releaseApply', {}, PREP).code, 'FORBIDDEN');
+});
+
+test('snooze: 1 to 5 days with a logged action, only on the document check / client call / 8879; returns on its date; report', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8301', business_name: 'Snooze Co', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8301', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A } }).project;
+  const tasks = gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const check = tasks.find(t => /check doc request/i.test(t.title));
+  const other = tasks.find(t => /have doc collection call/i.test(t.title));
+  gas.ctx.Db.update('Tasks', check.task_id, { assignee_email: ADV_A });
+  const mine = () => asUser(gas, ADV_A, () => gas.call('bootstrap', {}));
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+  // validation
+  assert.throws(() => gas.call('snoozeTask', { task_id: check.task_id, days: 6, action: 'CALL' }, ADV_A), /1 to 5/);
+  assert.throws(() => gas.call('snoozeTask', { task_id: check.task_id, days: 3, action: '' }, ADV_A), /what you did/);
+  assert.throws(() => gas.call('snoozeTask', { task_id: other.task_id, days: 3, action: 'CALL' }, ADV_A), /can't be snoozed/);
+  assert.equal(gas.raw('snoozeTask', { task_id: check.task_id, days: 3, action: 'CALL' }, PREP).code, 'FORBIDDEN');
+  // snooze: leaves My Tasks, shows under Snoozed, report lists it
+  gas.call('snoozeTask', { task_id: check.task_id, days: 3, action: 'TEXT', note: 'waiting on 1099s' }, ADV_A);
+  const b = mine();
+  assert.ok(!b.myTasks.some(t => t.task_id === check.task_id));
+  assert.ok(b.snoozed_mine.some(t => t.task_id === check.task_id));
+  const rep = gas.call('snoozedReport', {});
+  assert.equal(rep.rows.length, 1);
+  assert.equal(rep.rows[0].returns, gas.ctx.addDays_(gas.ctx.todayIso_(), 3));
+  assert.match(rep.rows[0].last_action, /Sent a text: waiting on 1099s/);
+  assert.ok(gas.ctx.Db.where('AuditLog', r => r.action === 'Snoozed task' && r.entity_id === p.project_id).length === 1);
+  // it comes back on its date by itself
+  gas.ctx.Db.update('Tasks', check.task_id, { snoozed_until: gas.ctx.addDays_(gas.ctx.todayIso_(), -1) });
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+  // bring back now
+  gas.call('snoozeTask', { task_id: check.task_id, days: 1, action: 'MESSAGE' }, ADV_A);
+  gas.call('unsnoozeTask', { task_id: check.task_id }, ADV_A);
+  assert.ok(mine().myTasks.some(t => t.task_id === check.task_id));
+});
+
+test('detach: a pending cancellation card shows the pro as Pending detach; keep or withdraw restores the old status', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '9001', business_name: 'Detach Co', lifecycle_status: 'ACTIVE_PROJECT', assigned_advisor_email: ADV_A } });
+  gas.call('createPro', { fields: { org_id: '9002', business_name: 'Keep Co', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const header = ['Status', 'Sub-Status', 'Account Name', 'Org ID'];
+  const id = gas.addSpreadsheet('Retention', [{ name: 'Tax', data: [header, ['Closed', 'Lost', 'Detach Co', '9001'], ['Closed', 'Lost', 'Keep Co', '9002']], sheetId: 5 }]);
+  gas.call('saveSettings', { settings: { churn_sheet_id: `https://docs.google.com/spreadsheets/d/${id}/edit#gid=5` } });
+  assert.equal(gas.call('churnRun', {}).asked, 2);
+  const life = (o) => gas.ctx.Db.get('Pros', o).lifecycle_status;
+  assert.equal(life('9001'), 'PENDING_DETACH');
+  assert.equal(life('9002'), 'PENDING_DETACH');
+  assert.equal(gas.ctx.LABELS.LIFECYCLE_STATUS.PENDING_DETACH, 'Pending detach');
+  assert.equal(gas.ctx.LABELS.LIFECYCLE_STATUS.DETACH, 'Detach');
+  // the advisor keeps one: the old status comes back
+  gas.call('keepPro', { id: 'CANCEL-9002-1' }, ADV_A);
+  assert.equal(life('9002'), 'ONBOARDED');
+  // confirming archives; the pro becomes Detach
+  gas.call('confirmCancellation', { id: 'CANCEL-9001-1' }, ADV_A);
+  assert.equal(life('9001'), 'DETACH');
+  assert.ok(gas.ctx.Db.get('Pros', '9001').archived);
+  // restoring from the Archive puts the lifecycle on Advisory only, with an audit row
+  gas.call('restorePro', { org_id: '9001' });
+  assert.equal(life('9001'), 'ADVISORY_ONLY');
+  assert.ok(!gas.ctx.Db.get('Pros', '9001').archived);
+  assert.ok(gas.ctx.Db.where('AuditLog', r => r.entity_id === '9001' && r.action === 'Lifecycle reset on restore').length === 1);
 });
 
 /* ------------------------------------------------------------------ */

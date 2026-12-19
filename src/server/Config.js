@@ -38,6 +38,11 @@ var PROP = {
   CHURN_TBC: 'CHURN_TBC',
   CHURN_NOTICE_ADMIN: 'CHURN_NOTICE_ADMIN',
   LAST_CHURN: 'LAST_CHURN',
+  GATE_ENABLED: 'GATE_ENABLED',
+  GATE_OPEN_MD: 'GATE_OPEN_MD',
+  GATE_YEAR_OFFSET: 'GATE_YEAR_OFFSET',
+  LAST_GATE_RESET: 'LAST_GATE_RESET',
+  LAST_RELEASE: 'LAST_RELEASE',
 };
 
 var DEFAULTS = {
@@ -83,7 +88,7 @@ var SCHEMA = {
       'filing_deadline', 'project_start_date', 'efile_date', 'extension_needed', 'extension_filed',
       'tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email', 'es_email',
       'complexity', 'states_covered', 'tax_risk_level', 'books_status', 'billing_kind', 'add_ons',
-      'stage_changed_at', 'source_ref',
+      'stage_changed_at', 'source_ref', 'gate_opened_at', 'doc_request_sent_at',
     ].concat(ARCHIVE_COLS, AUDIT_COLS),
     types: { tax_year: 'n', extension_needed: 'b', extension_filed: 'b', archived: 'b', row_version: 'n' },
   },
@@ -93,6 +98,7 @@ var SCHEMA = {
       'task_id', 'entity_type', 'entity_id', 'parent_task_id', 'section', 'title',
       'assignee_email', 'assignee_role', 'due_date', 'due_anchor', 'offset_days', 'status', 'sort_order',
       'blocked_by', 'checklist', 'template_id', 'template_version', 'completed_at', 'completed_by',
+      'snoozed_until', 'snooze_action', 'snoozed_by',
     ].concat(AUDIT_COLS),
     types: { sort_order: 'n', offset_days: 'n', row_version: 'n', checklist: 'j' },
   },
@@ -102,6 +108,7 @@ var SCHEMA = {
       'task_id', 'entity_type', 'entity_id', 'parent_task_id', 'section', 'title',
       'assignee_email', 'assignee_role', 'due_date', 'due_anchor', 'offset_days', 'status', 'sort_order',
       'blocked_by', 'checklist', 'template_id', 'template_version', 'completed_at', 'completed_by',
+      'snoozed_until', 'snooze_action', 'snoozed_by',
     ].concat(AUDIT_COLS, ['cleared_at', 'cleared_by', 'cleared_reason']),
     types: { sort_order: 'n', offset_days: 'n', row_version: 'n', checklist: 'j' },
   },
@@ -117,7 +124,7 @@ var SCHEMA = {
   },
   CancelReviews: {
     key: 'review_id',
-    cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note'],
+    cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note', 'prev_lifecycle'],
     types: { lost_cases: 'n' },
   },
   Notices: {
@@ -196,7 +203,7 @@ var SCHEMA = {
 };
 
 var ENUMS = {
-  LIFECYCLE_STATUS: ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK'],
+  LIFECYCLE_STATUS: ['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED', 'ACTIVE_PROJECT', 'ADVISORY_ONLY', 'PASS_BACK', 'PENDING_DETACH', 'DETACH'],
   PIPELINE_STATUS: ['IN_QUEUE', 'IN_QUEUE_ESCALATED', 'DOC_GATHERING', 'PREP', 'WFP', 'QA', 'CLIENT_REVIEW', 'FILING_DELIVERY', 'COMPLETE', 'BLOCKED'],
   PIPELINE_SEQUENCE: ['IN_QUEUE', 'DOC_GATHERING', 'PREP', 'WFP', 'QA', 'CLIENT_REVIEW', 'FILING_DELIVERY', 'COMPLETE'],
   FILING_TYPE: ['F1040_SCHC', 'F1040', 'S_CORP', 'PARTNERSHIP', 'C_CORP', 'AMENDMENT', 'S_CORP_ELECTION', 'LLC_FORMATION', 'DISSOLUTION', 'UNKNOWN'],
@@ -205,7 +212,7 @@ var ENUMS = {
   TASK_STATUS: ['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED', 'DONE', 'SKIPPED'],
   ROLE: ['ADVISOR', 'PREPARER', 'PEER_REVIEWER', 'OS', 'ES', 'BK', 'BK_LEAD', 'BK_TEAM_LEAD', 'EXEC', 'ADMIN'],
   COMPLEXITY: ['LOW', 'MED', 'HIGH'],
-  DUE_ANCHOR: ['CLAIMED_AT', 'PROJECT_START', 'FILING_DEADLINE', 'EFILE_DATE', 'NONE'],
+  DUE_ANCHOR: ['CLAIMED_AT', 'PROJECT_START', 'RELEASED', 'FILING_DEADLINE', 'EFILE_DATE', 'NONE'],
   PEER_REVIEW_STATUS: ['SUBMITTED', 'IN_REVIEW', 'REWORK', 'COMPLETE', 'CANCELLED'],
   PEER_REVIEW_ADD_ONS: [
     'Additional K-1s', 'Additional State(s)', 'Form 2553 Timely', 'Form 2553 Late', 'Schedule A', 'Schedule B',
@@ -216,7 +223,7 @@ var ENUMS = {
 var LABELS = {
   LIFECYCLE_STATUS: {
     CLOSED_WON: 'Closed-won', ONBOARDING_SCHEDULED: 'Onboarding scheduled', PASS_BACK: 'Pass back',
-    ONBOARDED: 'Onboarded', ADVISORY_ONLY: 'Advisory only', ACTIVE_PROJECT: 'Active project',
+    ONBOARDED: 'Onboarded', ADVISORY_ONLY: 'Advisory only', ACTIVE_PROJECT: 'Active project', PENDING_DETACH: 'Pending detach', DETACH: 'Detach',
   },
   PIPELINE_STATUS: {
     IN_QUEUE: 'In queue', IN_QUEUE_ESCALATED: 'In queue (escalated)', DOC_GATHERING: 'Doc gathering',

@@ -203,6 +203,7 @@ var Tasks = (function () {
         if (!allDone && parent.status === 'DONE') { var q = setStatusRaw(parent, 'IN_PROGRESS'); if (q) changed.push(q); }
       }
     }
+    changed.slice().forEach(function (c) { if (c.status === 'DONE' || c.status === 'SKIPPED') changed = changed.concat(Release.onClosed(c)); });
     if (status === 'SKIPPED') {
       Audit.log(t.entity_type, t.entity_id, 'Marked task not needed', 'task', t.title, String(reason || '').slice(0, 200));
     } else {

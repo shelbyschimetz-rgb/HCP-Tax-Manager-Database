@@ -231,11 +231,13 @@ var Churn = {
               review_id: a.review_id, org_id: a.org_id, business_name: a.business_name, lost_cases: a.lost_cases,
               status: 'PENDING', created_at: nowIso_(), decided_by: '', decided_at: '', note: '',
             });
+            Churn.markDetach_(a.review_id);
             done.asked++;
           } else if (a.action === 'WITHDRAW') {
             var rv = Db.get('CancelReviews', a.review_id);
             if (rv && rv.status === 'PENDING') {
               Db.update('CancelReviews', a.review_id, { status: 'WITHDRAWN', decided_at: nowIso_(), note: 'No longer canceled in the report' });
+              Churn.restoreLifecycle_(rv);
               done.withdrawn++;
             }
           } else {
@@ -253,6 +255,11 @@ var Churn = {
         });
       });
     }
+    // pros with a card waiting show as Detach in the lists (also catches cards raised before this existed)
+    Locks.withLock(function () {
+      Db.where('CancelReviews', function (r) { return r.status === 'PENDING' && !r.prev_lifecycle; })
+        .forEach(function (r) { Churn.markDetach_(r.review_id); });
+    });
     if (!done.deferred) {
       Locks.withLock(function () { done.cleared = Churn.tidyNotices_(Churn.readAll()); });
     }
@@ -262,6 +269,25 @@ var Churn = {
     };
     setProp_(PROP.LAST_CHURN, JSON.stringify(result));
     return result;
+  },
+
+  /** Show the pro as Detach while its cancellation card waits. Remembers the old status for "keep". */
+  markDetach_: function (reviewId) {
+    var r = Db.get('CancelReviews', reviewId);
+    var pro = r && Db.get('Pros', r.org_id);
+    if (!pro || pro.archived || pro.lifecycle_status === 'DETACH' || pro.lifecycle_status === 'PENDING_DETACH') return;
+    Db.update('CancelReviews', reviewId, { prev_lifecycle: pro.lifecycle_status || 'ACTIVE_PROJECT' });
+    Db.update('Pros', pro.org_id, { lifecycle_status: 'PENDING_DETACH' });
+    Audit.log('PRO', pro.org_id, 'Flagged as pending detach (cancellation waiting for the advisor)', 'lifecycle_status', pro.lifecycle_status, 'PENDING_DETACH');
+  },
+
+  /** The cancellation was not confirmed or no longer applies: put the pro's status back. */
+  restoreLifecycle_: function (r) {
+    var pro = Db.get('Pros', r.org_id);
+    if (!pro || pro.lifecycle_status !== 'PENDING_DETACH') return;
+    var back = r.prev_lifecycle || 'ACTIVE_PROJECT';
+    Db.update('Pros', pro.org_id, { lifecycle_status: back });
+    Audit.log('PRO', pro.org_id, 'Pending detach cleared', 'lifecycle_status', 'PENDING_DETACH', back);
   },
 
   /** Cards waiting on this person: an admin sees all, an advisor sees their own pros'. */
@@ -308,6 +334,10 @@ var Churn = {
         .forEach(function (x) { archivedReturns.push(Projects.archive(x.project_id, Churn.REASON)); });
       action = 'ARCHIVE';
     }
+    if (pro && pro.lifecycle_status !== 'DETACH') {
+      Db.update('Pros', r.org_id, { lifecycle_status: 'DETACH' });
+      Audit.log('PRO', r.org_id, 'Detach confirmed', 'lifecycle_status', pro.lifecycle_status, 'DETACH');
+    }
     Notices.resolveOrg(r.org_id);
     Churn.logDecision_(r, action, archivedReturns.length, action === 'ARCHIVE' ? Churn.REASON : '');
     var review = Db.update('CancelReviews', id, { status: 'ARCHIVED', decided_by: me.email, decided_at: nowIso_() });
@@ -318,6 +348,7 @@ var Churn = {
   keep: function (id, me) {
     var r = Churn.openReview_(id, me);
     Notices.resolveOrg(r.org_id);
+    Churn.restoreLifecycle_(r);
     Churn.logDecision_(r, 'KEPT', 0, 'Kept by ' + me.email);
     Audit.log('PRO', r.org_id, 'Cancellation not confirmed, pro kept', 'churn', 'PENDING', 'KEPT');
     return { review: Db.update('CancelReviews', id, { status: 'KEPT', decided_by: me.email, decided_at: nowIso_() }) };
