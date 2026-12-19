@@ -179,3 +179,13 @@ export function safeUrl(u) {
 }
 
 export function cx(...parts) { return parts.filter(Boolean).join(' '); }
+
+/** True for a task on the release order whose earlier step is still open. Same rule as the server's Release.held. */
+export function isWaiting(task, all) {
+  if (!task || task.due_anchor !== 'RELEASED' || !task.blocked_by) return false;
+  if (task.status === 'DONE' || task.status === 'SKIPPED') return false;
+  return String(task.blocked_by).split(',').some((id) => {
+    const b = id && all.find((t) => t.task_id === id);
+    return b && b.status !== 'DONE' && b.status !== 'SKIPPED';
+  });
+}

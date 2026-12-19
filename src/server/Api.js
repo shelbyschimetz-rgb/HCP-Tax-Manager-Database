@@ -142,6 +142,9 @@ var API_ACTIONS = {
   releasePreview: ADMIN_R(function () { return Release.plan(); }),
   releaseApply: ADMIN_M(function () { return Release.run(); }),
   releaseUndo: ADMIN_M(function () { return Release.undo(); }),
+  restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
+  restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
+  restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
@@ -381,6 +384,7 @@ var Boot = {
       feedback_email: Feedback.recipient(),
       game: Game.settings(),
       release: Release.status(),
+      restore: Restore.status(),
       digest: Digest.status(),
       churn: (function () {
         var c = Churn.config();

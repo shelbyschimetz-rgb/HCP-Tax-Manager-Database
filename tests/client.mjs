@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { applyListOps } from '../src/client/listops.js';
 import { parse, format } from '../src/client/router.js';
 import * as store from '../src/client/store.js';
-import { churnPlanCSV } from '../src/client/util.js';
+import { churnPlanCSV, isWaiting } from '../src/client/util.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -174,6 +174,15 @@ test('a failed edit rolls back only its own fields and never lowers row_version'
   await assert.rejects(store.updatePro({ org_id: '1' }, { vertical: 'X' }));
   const p = store.getState().pros[0];
   assert.deepEqual([p.vertical, p.state, p.row_version], ['B', 'CA', 7]);
+});
+
+test('waiting badge: only release-order tasks with an open earlier step', () => {
+  const t = (id, o) => ({ task_id: id, status: 'NOT_STARTED', due_anchor: 'PROJECT_START', blocked_by: '', ...o });
+  const all = [t('r'), t('p', { due_anchor: 'RELEASED', blocked_by: 'r' }), t('old', { blocked_by: 'r' })];
+  assert.equal(isWaiting(all[1], all), true);
+  assert.equal(isWaiting(all[2], all), false, 'ordinary dependencies keep the blocked badge');
+  all[0].status = 'SKIPPED';
+  assert.equal(isWaiting(all[1], all), false);
 });
 
 let failed = 0;

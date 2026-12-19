@@ -1406,6 +1406,61 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
 
 /* ------------------------------------------------------------------ */
 
+test('restore: brings back the full task set with later steps waiting; dating option; preview writes nothing; done steps stay; undo removes', () => {
+  const gas = fresh();
+  gas.call('releaseApply', {}); // templates follow the release order
+  gas.call('createPro', { fields: { org_id: '8101', business_name: 'Rest A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8101', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A } }).project;
+  const tasksOf = () => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const all = tasksOf();
+  const doneKeep = all.find(t => t.section === 'EXTENSION');
+  gas.ctx.Db.update('Tasks', doneKeep.task_id, { status: 'DONE' });
+  // old cleanup: everything else is gone
+  gas.ctx.Db.removeMany('Tasks', all.filter(t => t.task_id !== doneKeep.task_id).map(t => t.task_id));
+  assert.equal(tasksOf().length, 1);
+  const pv = gas.call('restorePreview', {});
+  assert.equal(pv.totals.projects, 1);
+  assert.equal(tasksOf().length, 1, 'preview wrote nothing');
+  const run = gas.call('restoreApply', { mode: 'TODAY' });
+  assert.equal(run.projects, 1);
+  const after = tasksOf();
+  assert.ok(after.some(t => t.section === 'PREP') && after.some(t => t.section === 'FILING_DELIVERY'), 'later sections come back too');
+  const prepT = after.filter(t => t.section === 'PREP');
+  assert.ok(prepT.every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by), 'prep comes back waiting');
+  assert.ok(after.filter(t => t.due_anchor === 'PROJECT_START').every(t => t.due_date >= gas.ctx.todayIso_()), 'dated from the day it is applied');
+  assert.equal(after.filter(t => t.template_id === doneKeep.template_id).length, 1, 'the done step is not duplicated');
+  const review = after.find(t => /review documents for quality/i.test(t.title));
+  const thanks = after.find(t => /thanking for documents/i.test(t.title));
+  assert.ok(review && review.due_date && thanks && !thanks.due_date && thanks.blocked_by.includes(review.task_id), 'thank-you email waits for the review');
+  assert.equal(gas.call('restorePreview', {}).totals.projects, 0, 'second run is a no-op');
+  const undo = gas.call('restoreUndo', {});
+  assert.equal(tasksOf().length, 1);
+  assert.equal(undo.removed, run.tasks);
+  // dating from the project start instead
+  gas.call('restoreApply', { mode: 'PROJECT_START' });
+  const rev = tasksOf().find(t => /review documents for quality/i.test(t.title));
+  assert.equal(rev.due_date, gas.ctx.addDays_(p.project_start_date, rev.offset_days));
+});
+
+test('waiting tasks stay out of My Tasks, the morning digest and overdue counts, and show in the project', () => {
+  const gas = fresh();
+  gas.call('releaseApply', {});
+  gas.call('createPro', { fields: { org_id: '8201', business_name: 'Wait Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8201', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const tasks = () => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const prep = tasks().find(t => t.section === 'PREP');
+  const past = gas.ctx.addDays_(gas.ctx.todayIso_(), -3);
+  assert.ok(prep.blocked_by && prep.due_anchor === 'RELEASED');
+  // even with a stale date and an owner, it is held back from the daily lists
+  gas.ctx.Db.update('Tasks', prep.task_id, { assignee_email: PREP, due_date: past });
+  const mine = asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  assert.ok(!mine.includes(prep.task_id), 'not in My Tasks');
+  assert.doesNotMatch(gas.call('digestPreview', {}, PREP).text, new RegExp(prep.title.replace(/[^\w ]/g, '.')), 'not in the morning digest');
+  assert.equal((gas.ctx.Game.scores().people.find(x => x.email === PREP) || { stats: {} }).stats.overdue_open || 0, 0, 'not an overdue task');
+  // still in the project's task list
+  assert.ok(gas.call('getProjectDetail', { project_id: p.project_id }).tasks.some(t => t.task_id === prep.task_id));
+});
+
 test('release order: later steps wait for the step before; preview then apply; release dates them; undo', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '8001', business_name: 'Rel A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });

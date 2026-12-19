@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, PersonName, SavedTick, MoreMenu, confirmDialog, askText } from './ui.jsx';
 import { Modal } from './ui.jsx';
 import { useStore, snoozeTask, unsnoozeTask, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks, markNotNeeded } from './store.js';
-import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx } from './util.js';
+import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx, isWaiting } from './util.js';
 
 const SECTION_ORDER = ['ONBOARDING_SETUP', 'RETURN_PREP_KICKOFF', 'ADVISORY_WORK', 'DOC_GATHERING', 'EXTENSION', 'PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW', 'FILING_DELIVERY'];
 
@@ -59,6 +59,7 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
   const done = task.status === 'DONE';
   const blockers = String(task.blocked_by || '').split(',').filter(Boolean);
   const openBlockers = blockers.filter((id) => { const b = all.find((t) => t.task_id === id); return !b || (b.status !== 'DONE' && b.status !== 'SKIPPED'); });
+  const waiting = isWaiting(task, all);
   const pending = String(task.task_id).startsWith('tmp-');
   const [snoozing, setSnoozing] = React.useState(false);
   const canSnooze = /check doc request to see if complete|follow up on missing documents|host client review call|collect signed 8879/i.test(task.title || '') && task.entity_type === 'PROJECT' && task.status !== 'DONE' && task.status !== 'SKIPPED';
@@ -93,7 +94,7 @@ function TaskRow({ task, all, depth = 0, onAddSub, dnd }) {
           {hasSubs && <span className="subt-count" title={`${subs.length} subtask${subs.length === 1 ? '' : 's'}`}><Icon name="link" size={11} /> {subs.filter((s) => s.status === 'DONE').length}/{subs.length}</span>}
           {hasChecklist && <span className="badge-checklist" title="Checklist task — click to expand">{task.checklist.filter((c) => c.checked).length}/{task.checklist.length} verified</span>}
           {snoozedUntil && <span className="badge-blocked" title={'Snoozed by ' + (task.snoozed_by || '') + '. ' + (task.snooze_action || '')}>snoozed until {fmtDue(snoozedUntil, true)}</span>}
-          {openBlockers.length > 0 && <span className="badge-blocked" title={'Waiting on: ' + openBlockers.map((id) => (all.find((t) => t.task_id === id) || {}).title).filter(Boolean).join(', ')}>blocked</span>}
+          {openBlockers.length > 0 && <span className="badge-blocked" title={(waiting ? 'Not in My Tasks or the daily email until the step before is done. You can still work on it here. Waiting on: ' : 'Waiting on: ') + openBlockers.map((id) => (all.find((t) => t.task_id === id) || {}).title).filter(Boolean).join(', ')}>{waiting ? 'waiting on earlier step' : 'blocked'}</span>}
         </span>
         <DueCell task={task} />
         <AssigneeCell task={task} />

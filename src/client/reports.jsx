@@ -328,6 +328,7 @@ export function Settings() {
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <ReleaseCard s={s} />
+        <RestoreCard s={s} />
         <TaskCleanupCard />
         <BkReassignCard />
         <DigestCard s={s} f={f} set={set} save={save} />
@@ -499,6 +500,76 @@ function ReleaseCard({ s }) {
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Put back ' : 'Changed '}{done.tasks} tasks on {done.projects} projects and {done.templates} templates.</div>}
       {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.tasks} tasks on {g.last.projects} projects, {g.last.templates} templates.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Bring back document gathering tasks ---------------- */
+
+function RestoreCard({ s }) {
+  const g = s.restore || { last: null };
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  const [mode, setMode] = React.useState('TODAY');
+  async function preview(m) {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('restorePreview', { mode: m || mode })); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'restore tasks', what: 'restore tasks', action: 'restoreApply', payload: { mode } });
+      setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function undo() {
+    if (!window.confirm('Remove the tasks the last restore added? Tasks that have been started stay.')) return;
+    setBusy('undo');
+    try {
+      const r = await mutate({ label: 'restore undo', what: 'restore undo', action: 'restoreUndo', payload: {} });
+      setDone({ kind: 'undo', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const t = plan && plan.totals;
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Bring back document gathering tasks</h3>
+      <p className="muted small">Finds projects in Doc gathering or In queue that have no open document gathering task and adds the tasks they are missing from the current templates. Steps a project already has are left alone. Later steps come back waiting on the step before, so you see them in the project but not in My Tasks, the daily email or overdue counts. Nothing changes until you apply.</p>
+      <div className="small" style={{ marginBottom: 8 }}>
+        <strong>Date the restored tasks from:</strong>{' '}
+        <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> the day I apply (recommended)</label>
+        <label><input type="radio" checked={mode === 'PROJECT_START'} onChange={() => { setMode('PROJECT_START'); setPlan(null); }} /> the project start date</label>
+        <div className="muted">Deadline and e-file tasks keep their real dates either way.</div>
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" disabled={!!busy} onClick={() => preview()}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo the last restore'}</button>}
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{t.tasks}</strong> tasks would be added to <strong>{t.projects}</strong> projects ({t.empty_projects} have no tasks at all). {t.waiting} of them come back waiting on an earlier step. {t.overdue} would be overdue.</div>
+          {plan.rows.length > 0 && (
+            <div style={{ maxHeight: 260, overflow: 'auto' }}>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Advisor</th><th>Tasks now</th><th>Add</th></tr></thead>
+                <tbody>{plan.rows.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td>{r.tax_year}</td><td>{label('PIPELINE_STATUS', r.stage)}</td><td>{r.advisor || '—'}</td><td>{r.has_tasks}</td><td>{r.add}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {t.tasks > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Add ' + t.tasks + ' tasks to ' + t.projects + ' projects? Make a copy of the database sheet first. Undo is on this card.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Apply'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to add.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Removed ' + done.removed + ' tasks from ' + done.projects + ' projects' + (done.kept ? ' (' + done.kept + ' already started, kept).' : '.') : 'Added ' + done.tasks + ' tasks to ' + done.projects + ' projects.'}</div>}
+      {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last restore {relTime(g.last.ran_at)}: {g.last.tasks} tasks on {g.last.projects} projects.</p>}
     </div>
   );
 }
