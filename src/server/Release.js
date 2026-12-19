@@ -1,8 +1,8 @@
 /**
  * Release: later work on a return stays out of sight until the step before it is done.
  *
- *   Document gathering and the extension decision start with the project (project start).
- *   Tax return preparation is released when "Review documents for quality and completeness" is done.
+ *   Document gathering (except the thank-you email) and the extension decision start with the project (project start).
+ *   The thank-you email and tax return preparation are released when "Review documents for quality and completeness" is done.
  *   Peer review verification is released when "Self-review and submit for peer review" is done.
  *   Client review is released when "Apply peer-review changes" is done.
  *   Filing and delivery stay on the e-file date.
@@ -21,6 +21,7 @@ var Release = (function () {
 
   // [section or null, title pattern or null, blocked-by title pattern]; null title means every task in the section.
   var RULES = [
+    { section: 'DOC_GATHERING', title: /send email to pro thanking/i, after: /review documents for quality/i, label: 'Thank-you email after the document review' },
     { section: 'PREP', title: null, after: /review documents for quality/i, label: 'Tax return preparation after documents are reviewed' },
     { section: 'INTERNAL_REVIEW_QC', title: /peer review verification/i, after: /self-review and submit/i, label: 'Peer review after self-review is submitted' },
     { section: 'INTERNAL_REVIEW_QC', title: /apply peer-review changes/i, after: /peer review verification/i, label: 'Applying changes after the peer review' },

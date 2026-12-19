@@ -1430,8 +1430,10 @@ test('release order: later steps wait for the step before; preview then apply; r
   assert.equal(run.projects, 1);
   const review = title(a, /review documents for quality/i);
   const prep = bySec(a, 'PREP');
+  const thanks = title(a, /thanking for documents/i);
+  assert.ok(thanks.due_anchor === 'RELEASED' && !thanks.due_date && thanks.blocked_by.includes(review.task_id), 'the thank-you email waits for the document review');
   assert.ok(prep.length > 3 && prep.every(t => t.due_anchor === 'RELEASED' && !t.due_date && t.blocked_by.includes(review.task_id)));
-  assert.ok(bySec(a, 'DOC_GATHERING').every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'doc gathering untouched');
+  assert.ok(bySec(a, 'DOC_GATHERING').filter(t => !/thanking/i.test(t.title)).every(t => t.due_anchor === 'PROJECT_START' && t.due_date), 'other doc gathering untouched');
   assert.ok(bySec(a, 'EXTENSION').every(t => t.due_date), 'extension untouched');
   assert.ok(bySec(a, 'FILING_DELIVERY').every(t => t.due_anchor === 'EFILE_DATE'), 'filing stays on the e-file date');
   assert.equal(gas.call('releasePreview', {}).totals.tasks, 0, 'second run is a no-op');
@@ -1449,6 +1451,7 @@ test('release order: later steps wait for the step before; preview then apply; r
   gas.call('setTaskStatus', { task_id: review.task_id, status: 'DONE' });
   const released = tasksOf(a).filter(t => t.section === 'PREP');
   assert.ok(released.every(t => t.due_date >= gas.ctx.todayIso_()));
+  assert.ok(gas.ctx.Db.get('Tasks', thanks.task_id).due_date, 'thank-you email is dated once the review is done');
   assert.ok(mine().includes(held.task_id));
   // the next step is still held until the one before it is done
   const self = title(a, /self-review and submit/i);
