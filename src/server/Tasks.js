@@ -73,6 +73,7 @@ var Tasks = (function () {
     existing.forEach(function (t) { if (t.template_id) have[t.template_id] = t.task_id; });
     var version = Templates.currentVersion(scope);
     var templates = Templates.active(scope).filter(function (tp) {
+      if (opts.sections && opts.sections.indexOf(tp.section) < 0) return false;
       if (entityType !== 'PROJECT' || !tp.filing_types) return true;
       return String(tp.filing_types).split(/[,\s]+/).indexOf(rec.filing_type) >= 0;
     });
@@ -119,6 +120,7 @@ var Tasks = (function () {
         completed_by: preDone ? Identity.currentEmail() : '',
       });
     });
+    if (opts.dryRun) return rows;
     var created = Db.insertMany('Tasks', rows);
     if (created.length) {
       Audit.log(entityType, entityId, 'Materialized tasks', 'tasks', '',

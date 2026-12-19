@@ -179,3 +179,17 @@ export function safeUrl(u) {
 }
 
 export function cx(...parts) { return parts.filter(Boolean).join(' '); }
+
+/** Tasks held back until the step before them is done (and their subtasks). Same rule as the server's Release.held. */
+export function waitingSet(all) {
+  const byId = {};
+  all.forEach((t) => { byId[t.task_id] = t; });
+  const open = (t) => t.status !== 'DONE' && t.status !== 'SKIPPED';
+  const set = new Set();
+  all.forEach((t) => {
+    if (t.due_anchor !== 'RELEASED' || !open(t) || !t.blocked_by) return;
+    if (String(t.blocked_by).split(',').some((id) => id && byId[id] && open(byId[id]))) set.add(t.task_id);
+  });
+  all.forEach((t) => { if (t.parent_task_id && set.has(t.parent_task_id)) set.add(t.task_id); });
+  return set;
+}

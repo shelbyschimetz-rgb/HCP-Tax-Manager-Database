@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, PersonName, SavedTick, MoreMenu, confirmDialog, askText } from './ui.jsx';
 import { Modal } from './ui.jsx';
 import { useStore, snoozeTask, unsnoozeTask, toggleTask, createTask, updateTask, deleteTask, toggleChecklistItem, mutate, mergeTasks, markNotNeeded } from './store.js';
-import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx } from './util.js';
+import { dueClass, fmtDue, sectionLabel, ROLE_LABELS, cx, waitingSet } from './util.js';
 
 const SECTION_ORDER = ['ONBOARDING_SETUP', 'RETURN_PREP_KICKOFF', 'ADVISORY_WORK', 'DOC_GATHERING', 'EXTENSION', 'PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW', 'FILING_DELIVERY'];
 
@@ -190,7 +190,11 @@ export function TaskList({ entityType, entityId, tasks, loading }) {
   const present = [...new Set(all.map((t) => t.section))];
   const defaults = entityType === 'PRO' ? ['ONBOARDING_SETUP', 'RETURN_PREP_KICKOFF', 'ADVISORY_WORK'] : ['DOC_GATHERING', 'EXTENSION', 'PREP', 'INTERNAL_REVIEW_QC', 'CLIENT_REVIEW', 'FILING_DELIVERY'];
   const sections = [...new Set([...SECTION_ORDER.filter((s) => present.includes(s) || defaults.includes(s)), ...present])];
+  const [showWaiting, setShowWaiting] = React.useState(false);
+  const waitingIds = React.useMemo(() => waitingSet(all), [tasks]);
   const visible = all.filter((t) => !(hideDone && (t.status === 'DONE' || t.status === 'SKIPPED')));
+  const upfront = visible.filter((t) => !waitingIds.has(t.task_id));
+  const waiting = visible.filter((t) => waitingIds.has(t.task_id));
 
   const bumpIdle = React.useCallback(() => {
     clearTimeout(idleRef.current);
@@ -268,10 +272,22 @@ export function TaskList({ entityType, entityId, tasks, loading }) {
       )}
       {loading && !all.length && <div className="muted" style={{ padding: 24, textAlign: 'center' }}>Loading…</div>}
       {sections.map((s) => {
-        const items = visible.filter((t) => t.section === s && !t.parent_task_id);
-        if (!items.length && !all.some((t) => t.section === s)) return null;
-        return <TaskSection key={s} section={s} items={items} all={all.filter((t) => visible.includes(t))} onAddSub={startCompose} dnd={dnd} />;
+        const items = upfront.filter((t) => t.section === s && !t.parent_task_id);
+        if (!items.length && !all.some((t) => t.section === s && !waitingIds.has(t.task_id))) return null;
+        return <TaskSection key={s} section={s} items={items} all={upfront} onAddSub={startCompose} dnd={dnd} />;
       })}
+      {waiting.length > 0 && (
+        <div className="tk-waiting">
+          <button className="btn subtle sm" onClick={() => setShowWaiting(!showWaiting)} title="These tasks appear in My Tasks and the daily email once the step before them is done">
+            <Icon name={showWaiting ? 'chevron-down' : 'chevron-right'} size={12} /> Waiting on earlier steps ({waiting.filter((t) => !t.parent_task_id).length})
+          </button>
+          {showWaiting && sections.map((s) => {
+            const items = waiting.filter((t) => t.section === s && !t.parent_task_id);
+            if (!items.length) return null;
+            return <TaskSection key={'w-' + s} section={s} items={items} all={waiting} onAddSub={startCompose} dnd={dnd} />;
+          })}
+        </div>
+      )}
       {!loading && all.length === 0 && (
         <div className="muted" style={{ padding: 28, textAlign: 'center' }}>No tasks yet. {entityType === 'PRO' ? 'Claiming the pro from the Inbox materializes the onboarding templates.' : 'Add one above.'}</div>
       )}

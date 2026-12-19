@@ -1406,6 +1406,35 @@ test('bookkeeper reassign: ES tasks wait when the roster has no single ES; pro f
 
 /* ------------------------------------------------------------------ */
 
+test('restore: brings back only document gathering and extension tasks; preview writes nothing; done steps stay; undo removes', () => {
+  const gas = fresh();
+  gas.call('releaseApply', {}); // templates follow the release order
+  gas.call('createPro', { fields: { org_id: '8101', business_name: 'Rest A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8101', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A } }).project;
+  const tasksOf = () => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const all = tasksOf();
+  const doneKeep = all.find(t => t.section === 'EXTENSION');
+  gas.ctx.Db.update('Tasks', doneKeep.task_id, { status: 'DONE' });
+  // old cleanup: everything else is gone
+  gas.ctx.Db.removeMany('Tasks', all.filter(t => t.task_id !== doneKeep.task_id).map(t => t.task_id));
+  assert.equal(tasksOf().length, 1);
+  const pv = gas.call('restorePreview', {});
+  assert.equal(pv.totals.projects, 1);
+  assert.equal(tasksOf().length, 1, 'preview wrote nothing');
+  const run = gas.call('restoreApply', {});
+  assert.equal(run.projects, 1);
+  const after = tasksOf();
+  assert.ok(after.every(t => t.section === 'DOC_GATHERING' || t.section === 'EXTENSION'), 'no prep or later tasks come back');
+  assert.equal(after.filter(t => t.template_id === doneKeep.template_id).length, 1, 'the done step is not duplicated');
+  const review = after.find(t => /review documents for quality/i.test(t.title));
+  const thanks = after.find(t => /thanking for documents/i.test(t.title));
+  assert.ok(review && review.due_date && thanks && !thanks.due_date && thanks.blocked_by.includes(review.task_id), 'thank-you email waits for the review');
+  assert.equal(gas.call('restorePreview', {}).totals.projects, 0, 'second run is a no-op');
+  const undo = gas.call('restoreUndo', {});
+  assert.equal(tasksOf().length, 1);
+  assert.equal(undo.removed, run.tasks);
+});
+
 test('release order: later steps wait for the step before; preview then apply; release dates them; undo', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '8001', business_name: 'Rel A', lifecycle_status: 'ONBOARDED', assigned_advisor_email: ADV_A } });
