@@ -618,6 +618,23 @@ export function ProjectDetail({ projectId, inDrawer }) {
   );
 }
 
+// Changing the tax year does not move the filing deadline by itself, so offer to.
+const DEADLINE_MMDD = { F1040_SCHC: '04-15', F1040: '04-15', S_CORP: '03-15', PARTNERSHIP: '03-15', C_CORP: '04-15' };
+export function changeTaxYear(project, v) {
+  const y = Number(v);
+  if (!y || y === Number(project.tax_year)) return Promise.resolve();
+  const mmdd = (project.filing_deadline && String(project.filing_deadline).slice(5, 10)) || DEADLINE_MMDD[project.filing_type];
+  const newDeadline = mmdd ? (y + 1) + '-' + mmdd : '';
+  const stale = newDeadline && project.filing_deadline !== newDeadline;
+  const p = updateProject(project, { tax_year: y }, 'tax year').catch(() => {});
+  if (!stale) return p;
+  return p.then(() => {
+    const msg = 'Tax year is now ' + y + '.\n\nAlso move the filing deadline to ' + newDeadline
+      + (project.filing_deadline ? ' (it is ' + project.filing_deadline + ' now)' : '') + '?\n\nThis re-dates the tasks that follow the deadline. The project ID and the project start date stay as they are.';
+    if (window.confirm(msg)) return updateProject(project, { filing_deadline: newDeadline }, 'filing deadline').catch(() => {});
+  });
+}
+
 function ProjectOverview({ project }) {
   const save = (field) => (v) => updateProject(project, { [field]: v }, field.replace(/_/g, ' ')).catch(() => {});
   const E = (field, opts = {}) => <InlineEdit value={project[field]} onSave={save(field)} {...opts} />;
@@ -626,7 +643,7 @@ function ProjectOverview({ project }) {
     <>
       <FieldGroup title="Project">
         <Field label="Filing type">{E('filing_type', { type: 'select', options: enumOptions('FILING_TYPE'), display: label('FILING_TYPE', project.filing_type) })}</Field>
-        <Field label="Tax year">{E('tax_year', { type: 'number', mono: true })}</Field>
+        <Field label="Tax year"><InlineEdit value={project.tax_year} type="number" mono onSave={(v) => changeTaxYear(project, v)} /></Field>
         <Field label="Filing deadline">{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
         <Field label="Project start">{E('project_start_date', { type: 'date', mono: true, display: project.project_start_date ? fmtDue(project.project_start_date, true) : null })}</Field>
         <Field label="States covered">{E('states_covered')}</Field>
@@ -669,7 +686,7 @@ function ProjectSideMeta({ project, pro }) {
         <div className="field"><span className="lbl">Pro</span><span className="val"><a className="cell-link" onClick={() => openRecord('pro', project.org_id)} style={{ cursor: 'pointer' }}>{project.business_name}</a></span></div>
         <div className="field"><span className="lbl">Stage</span><span className="val"><Pill kind="pipeline" value={project.pipeline_status} /></span></div>
         <div className="field"><span className="lbl">Filing</span><span className="val">{label('FILING_TYPE', project.filing_type)}</span></div>
-        <div className="field"><span className="lbl">Tax year</span><span className="val mono">{project.tax_year}</span></div>
+        <div className="field"><span className="lbl">Tax year</span><span className="val"><InlineEdit value={project.tax_year} type="number" mono onSave={(v) => changeTaxYear(project, v)} /></span></div>
         <div className="field"><span className="lbl">Deadline</span><span className={'val mono ' + (project.pipeline_status !== 'COMPLETE' ? dueClass(project.filing_deadline) : '')}>{project.filing_deadline ? fmtDue(project.filing_deadline, true) : '—'}</span></div>
         <div className="field"><span className="lbl">Advisor</span><span className="val"><AssignSelect value={project.tax_advisor_email} roles={['ADVISOR']} onChange={(v) => updateProject(project, { tax_advisor_email: v }, 'advisor').then(() => toast('success', 'Advisor changed. Their open tasks on this return moved too.')).catch(() => {})} /></span></div>
         <div className="field"><span className="lbl">Preparer</span><span className="val"><AssignSelect value={project.tax_preparer_email} roles={['PREPARER', 'ADVISOR']} onChange={(v) => updateProject(project, { tax_preparer_email: v }, 'preparer').catch(() => {})} /></span></div>
