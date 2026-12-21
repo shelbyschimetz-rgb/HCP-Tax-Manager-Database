@@ -36,6 +36,47 @@ var Release = (function () {
     return String(t.blocked_by).split(',').some(function (id) { return id && byId[id] && !closed(byId[id]); });
   }
 
+  /**
+   * Tax years whose later steps stay out of the daily lists (My Tasks, the morning digest, overdue counts).
+   * The tasks stay in their projects. Document gathering and the extension decision stay on the lists.
+   */
+  function holdYears() {
+    return String(getProp_(PROP.DAILY_HOLD_YEARS) || '').split(/[,\s]+/).filter(function (y) { return /^\d{4}$/.test(y); });
+  }
+
+  /** True for an open task on a project of a held tax year that is not document gathering or the extension decision. */
+  function heldByYear(t, rec, years) {
+    if (!t || !rec || !years || !years.length || t.entity_type !== 'PROJECT') return false;
+    if (OPEN_TASK.indexOf(t.status) < 0 || years.indexOf(String(rec.tax_year)) < 0) return false;
+    if (t.section === 'DOC_GATHERING' || /determine if extension is needed/i.test(t.title || '')) return false;
+    return true;
+  }
+
+  /** What would leave the daily lists: counts by section and by person, for the open tasks assigned to someone. */
+  function holdPreview(years) {
+    var projects = {};
+    Db.list('Projects').forEach(function (p) { if (!p.archived) projects[p.project_id] = p; });
+    var tasks = Db.list('Tasks');
+    var byId = indexTasks(tasks);
+    var sections = {}, people = {}, projs = {}, total = 0;
+    tasks.forEach(function (t) {
+      var rec = projects[t.entity_id];
+      if (!rec || !heldByYear(t, rec, years) || Snoozed_(t)) return;
+      if (held(t, byId)) return; // already out of the lists
+      if (!t.assignee_email) return;
+      total++;
+      sections[t.section] = (sections[t.section] || 0) + 1;
+      people[t.assignee_email] = (people[t.assignee_email] || 0) + 1;
+      projs[t.entity_id] = true;
+    });
+    return {
+      years: years, tasks: total, projects: Object.keys(projs).length,
+      by_section: Object.keys(sections).map(function (k) { return { section: k, count: sections[k] }; }),
+      by_person: Object.keys(people).map(function (k) { return { email: k, count: people[k] }; }).sort(function (a, b) { return b.count - a.count; }),
+    };
+  }
+  function Snoozed_(t) { return Snooze.isSnoozed(t); }
+
   function indexTasks(list) {
     var by = {};
     (list || Db.list('Tasks')).forEach(function (t) { by[t.task_id] = t; });
@@ -189,5 +230,5 @@ var Release = (function () {
     return { last: last };
   }
 
-  return { held: held, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
+  return { held: held, holdYears: holdYears, heldByYear: heldByYear, holdPreview: holdPreview, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
 })();
