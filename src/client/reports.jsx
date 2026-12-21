@@ -328,6 +328,7 @@ export function Settings() {
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <ReleaseCard s={s} />
+        <StartFixCard s={s} />
         <RestoreCard s={s} />
         <TaskCleanupCard />
         <BkReassignCard />
@@ -570,6 +571,75 @@ function RestoreCard({ s }) {
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Removed ' + done.removed + ' tasks from ' + done.projects + ' projects' + (done.kept ? ' (' + done.kept + ' already started, kept).' : '.') : 'Added ' + done.tasks + ' tasks to ' + done.projects + ' projects.'}</div>}
       {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last restore {relTime(g.last.ran_at)}: {g.last.tasks} tasks on {g.last.projects} projects.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Fix project start dates that look wrong ---------------- */
+
+function StartFixCard({ s }) {
+  const g = s.start_fix || { last: null };
+  const [mode, setMode] = React.useState('TODAY');
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  async function preview(m) {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('startFixPreview', { mode: m || mode })); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'project start dates', what: 'project start dates', action: 'startFixApply', payload: { mode } });
+      setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function undo() {
+    if (!window.confirm('Put the project start dates back as they were?')) return;
+    setBusy('undo');
+    try {
+      const r = await mutate({ label: 'start date undo', what: 'start date undo', action: 'startFixUndo', payload: {} });
+      setDone({ kind: 'undo', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const t = plan && plan.totals;
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Fix project start dates that look wrong</h3>
+      <p className="muted small">Finds open projects whose Project start is in an earlier year than a tax year that has begun, or is January 1 of the tax year or earlier. It moves the start to today (or the day the project was created) and re-dates that project's open start-based tasks: document gathering and the extension decision. Done tasks, tasks waiting on an earlier step, and extension and filing dates are left alone. Nothing changes until you apply.</p>
+      <div className="small" style={{ marginBottom: 8 }}>
+        <strong>Move the start to:</strong>{' '}
+        <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> today (recommended)</label>
+        <label><input type="radio" checked={mode === 'CREATED'} onChange={() => { setMode('CREATED'); setPlan(null); }} /> the day the project was created (those tasks will show as overdue)</label>
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" disabled={!!busy} onClick={() => preview()}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo: put the start dates back'}</button>}
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{t.projects}</strong> projects would change start date, re-dating <strong>{t.tasks}</strong> open tasks.</div>
+          {plan.rows.length > 0 && (
+            <div style={{ maxHeight: 260, overflow: 'auto' }}>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Stage</th><th>Start now</th><th>New start</th><th>Tasks</th><th>First task</th></tr></thead>
+                <tbody>{plan.rows.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td>{r.tax_year}</td><td>{label('PIPELINE_STATUS', r.stage)}</td><td className="mono">{r.from}</td><td className="mono">{r.to}</td><td>{r.tasks}</td><td className="mono">{r.first_from ? r.first_from + ' → ' + r.first_to : '—'}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {t.projects > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Change ' + t.projects + ' start dates and re-date ' + t.tasks + ' tasks? Make a copy of the database sheet first. Undo is on this card.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Apply'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to change.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Put back ' + done.projects + ' start dates' + (done.skipped ? ' (' + done.skipped + ' were changed since, left alone).' : '.') : 'Changed ' + done.projects + ' start dates and re-dated ' + done.tasks + ' tasks.'}</div>}
+      {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.projects} projects, {g.last.tasks} tasks.</p>}
     </div>
   );
 }

@@ -142,6 +142,9 @@ var API_ACTIONS = {
   releasePreview: ADMIN_R(function () { return Release.plan(); }),
   releaseApply: ADMIN_M(function () { return Release.run(); }),
   releaseUndo: ADMIN_M(function () { return Release.undo(); }),
+  startFixPreview: ADMIN_R(function (p) { return StartFix.plan(p.mode); }),
+  startFixApply: ADMIN_M(function (p) { return StartFix.run(p.mode); }),
+  startFixUndo: ADMIN_M(function () { return StartFix.undo(); }),
   restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
   restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
   restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
@@ -384,6 +387,7 @@ var Boot = {
       feedback_email: Feedback.recipient(),
       game: Game.settings(),
       release: Release.status(),
+      start_fix: StartFix.status(),
       restore: Restore.status(),
       digest: Digest.status(),
       churn: (function () {
