@@ -665,7 +665,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
         <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} /></div>
       </div>
       <div className="wiz-row">
-        <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year.</span></div>
+        <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year. S-Corp election (Form 2553) has none: enter it by hand.</span></div>
         <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Anchors template due dates.</span></div>
       </div>
       <div className="wiz-row">

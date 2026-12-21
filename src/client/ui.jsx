@@ -326,11 +326,12 @@ export function InlineEdit({ value, display, type = 'text', options, onSave, pla
   return <input {...common} type={type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'} />;
 }
 
-export function Field({ label: lbl, children }) {
+export function Field({ label: lbl, children, hint }) {
   return (
     <div className="field">
       <span className="lbl">{lbl}</span>
       {children}
+      {hint && <span className="muted small" style={{ gridColumn: 2, marginTop: -2 }}>{hint}</span>}
     </div>
   );
 }
