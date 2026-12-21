@@ -99,7 +99,7 @@ export function ProDetail({ orgId, inDrawer }) {
 
   const tabs = [
     { id: 'tasks', label: 'Tasks', icon: 'check-circle', badge: tasks.length },
-    { id: 'overview', label: 'Overview', icon: 'file-text' },
+    { id: 'overview', label: 'Pro overview', icon: 'file-text' },
     { id: 'intake', label: 'Intake answers', icon: 'wand' },
     { id: 'projects', label: 'Projects', icon: 'briefcase', badge: projects.length },
     { id: 'notes', label: 'Notes', icon: 'file-text', badge: notes.length },
@@ -108,11 +108,12 @@ export function ProDetail({ orgId, inDrawer }) {
 
   return (
     <div data-screen-label="Pro detail">
-      <div className="ph">
+      <div className="ph is-pro">
         <div style={{ minWidth: 0 }}>
           <div className="ph-title">
             <span className="av xl" style={{ background: 'var(--primary-main)' }}>{initialsOf(p.business_name)}</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+              <div className="ph-kicker">Pro · the business</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.business_name}</span>
                 <button className={cx('tb-icon-btn', starred && 'starred')} style={{ width: 28, height: 28 }} title={starred ? 'Unstar' : 'Star'} onClick={() => toggleStar('pro', orgId)}>
@@ -535,7 +536,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
   const activeReview = detail ? (detail.reviews || []).find((r) => ['SUBMITTED', 'IN_REVIEW', 'REWORK'].includes(r.status)) : null;
   const tabs = [
     { id: 'tasks', label: 'Tasks', icon: 'check-circle', badge: tasks.length },
-    { id: 'overview', label: 'Overview', icon: 'file-text' },
+    { id: 'overview', label: 'Project overview', icon: 'file-text' },
     { id: 'stages', label: 'Time & stages', icon: 'timer' },
     { id: 'outstanding', label: 'Outstanding items', icon: 'flag', badge: openItems || null },
     { id: 'review', label: 'Peer review', icon: 'eye' },
@@ -545,17 +546,19 @@ export function ProjectDetail({ projectId, inDrawer }) {
 
   return (
     <div data-screen-label="Project detail">
-      <div className="ph">
+      <div className="ph is-project">
         <div style={{ minWidth: 0 }}>
           <div className="ph-title">
             <span className="av xl" style={{ background: 'var(--primary-main)' }}><Icon name="briefcase" size={18} /></span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+              <div className="ph-kicker">Project · one tax return for a pro</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.business_name}</span>
                 <span className="muted small">· TY{p.tax_year} {label('FILING_TYPE', p.filing_type)}</span>
                 <SavedTick savedKey={'project:' + projectId} />
               </div>
               <div className="ph-meta" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span title="The pro this project belongs to">Pro: <a className="cell-link" style={{ cursor: 'pointer' }} onClick={() => openRecord('pro', p.org_id)}>{p.business_name}</a></span><span>·</span>
                 <span className="mono" title="Pro org ID">Org {p.org_id}</span><span>·</span>
                 <span className="mono">{p.project_id}</span><span>·</span>
                 <InlineEdit value={p.pipeline_status} type="select" options={enumOptions('PIPELINE_STATUS')} display={<Pill kind="pipeline" value={p.pipeline_status} />}
@@ -572,6 +575,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
           </div>
         </div>
         <div className="ph-actions">
+          <button className="btn" onClick={() => openRecord('pro', p.org_id)} title="Go to the pro's page"><Icon name="users" size={14} /> Back to pro</button>
           <WorkTimerButton project={p} />
           <button className="btn" disabled={!pro || !pro.drive_folder_url} title={pro && pro.drive_folder_url ? 'Open the pro\'s Drive folder' : 'No Drive folder yet — create it from the pro'}
             onClick={() => pro && safeUrl(pro.drive_folder_url) && window.open(safeUrl(pro.drive_folder_url), '_blank')}><Icon name="paperclip" size={14} /> Files</button>

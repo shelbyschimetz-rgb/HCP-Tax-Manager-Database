@@ -242,6 +242,10 @@ a:hover { text-decoration: underline; }
   font-size: 22px; font-weight: 600; line-height: 1.15;
   white-space: nowrap;
 }
+.ph-kicker { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-secondary); }
+.ph.is-project { border-left: 4px solid var(--primary-main); padding-left: 12px; }
+.ph.is-project .ph-kicker { color: var(--primary-main); }
+.ph.is-pro { border-left: 4px solid var(--grey-300, #b6bdc8); padding-left: 12px; }
 .ph-meta { color: var(--fg-secondary); font-size: 13px; margin-top: 2px; }
 .ph-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
