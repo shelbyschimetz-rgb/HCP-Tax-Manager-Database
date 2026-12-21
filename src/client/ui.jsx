@@ -191,7 +191,7 @@ export function DialogHost() {
       </>}>
       {d.message && <p style={{ margin: '0 0 12px', color: 'var(--fg-secondary)', lineHeight: 1.5 }}>{d.message}</p>}
       {d.input && (
-        <input className="tm-input" autoFocus placeholder={d.placeholder || ''} value={val}
+        <input className="tm-input" type={d.inputType || 'text'} autoFocus placeholder={d.placeholder || ''} value={val}
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (!d.required || val.trim())) close(val.trim()); }} />
       )}

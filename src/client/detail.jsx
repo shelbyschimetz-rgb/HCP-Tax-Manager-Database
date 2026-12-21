@@ -641,7 +641,13 @@ export function changeReturn(project, patch) {
   const what = typeChanged && yearChanged ? 'filing type and tax year' : typeChanged ? 'filing type' : 'tax year';
   const p = updateProject(project, upd, what).catch(() => {});
   if (typeChanged && !mmdd) {
-    return p.then(() => toast('info', label('FILING_TYPE', type) + ' has no automatic deadline. The deadline is still ' + (project.filing_deadline || 'blank') + '; check it and enter the right one by hand.'));
+    return p.then(async () => {
+      const v = await askText('Enter the filing deadline', {
+        message: label('FILING_TYPE', type) + ' has no automatic deadline. The deadline is ' + (project.filing_deadline ? project.filing_deadline + ', which belongs to the old type' : 'blank') + '. Enter the right one now, or cancel to do it later.',
+        inputType: 'date', defaultValue: '', ok: 'Save deadline', required: true,
+      });
+      if (v) return updateProject(project, { filing_deadline: v }, 'filing deadline').catch(() => {});
+    });
   }
   if (!stale) return p;
   return p.then(() => {

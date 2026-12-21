@@ -626,7 +626,15 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
     if (!valid) return;
     setBusy(true);
     try {
-      const fields = { ...f, tax_year: Number(f.tax_year), filing_deadline: f.filing_deadline || autoDeadline };
+      let dl = f.filing_deadline || autoDeadline;
+      if (!dl) {
+        // This filing type has no automatic deadline: ask for one now (cancel to skip and add it later).
+        dl = (await askText('Enter the filing deadline', {
+          message: label('FILING_TYPE', f.filing_type) + ' has no automatic deadline. Enter it now, or cancel to add it later. The extension and filing tasks stay undated until there is one.',
+          inputType: 'date', ok: 'Use this deadline', required: true,
+        })) || '';
+      }
+      const fields = { ...f, tax_year: Number(f.tax_year), filing_deadline: dl };
       Object.keys(fields).forEach((k) => { if (fields[k] === '') delete fields[k]; });
       const p = await createProject(fields);
       toast('success', 'Created ' + p.project_id + ' with template tasks');
