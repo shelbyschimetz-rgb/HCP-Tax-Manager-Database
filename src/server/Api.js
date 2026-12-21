@@ -143,6 +143,9 @@ var API_ACTIONS = {
   releaseApply: ADMIN_M(function () { return Release.run(); }),
   releaseUndo: ADMIN_M(function () { return Release.undo(); }),
   holdPreview: ADMIN_R(function (p) { return Release.holdPreview(String(p.years || '').split(/[,\s]+/).filter(function (y) { return /^\d{4}$/.test(y); })); }),
+  filingDatesPreview: ADMIN_R(function () { return FilingDates.plan(); }),
+  filingDatesApply: ADMIN_M(function () { return FilingDates.run(); }),
+  filingDatesUndo: ADMIN_M(function () { return FilingDates.undo(); }),
   restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
   restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
   restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
@@ -388,6 +391,7 @@ var Boot = {
       game: Game.settings(),
       release: Release.status(),
       hold_years: Release.holdYears().join(', '),
+      filing_dates: FilingDates.status(),
       restore: Restore.status(),
       digest: Digest.status(),
       churn: (function () {

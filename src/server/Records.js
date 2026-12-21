@@ -202,6 +202,8 @@ var Projects = {
     if ('efile_date' in clean) anchors.push('EFILE_DATE');
     if ('filing_deadline' in clean) anchors.push('FILING_DEADLINE');
     if ('project_start_date' in clean) anchors.push('PROJECT_START');
+    // The filing tasks follow the deadline (and the project start when the deadline has passed) until an e-file date is typed.
+    if (('filing_deadline' in clean || 'project_start_date' in clean) && anchors.indexOf('EFILE_DATE') < 0) anchors.push('EFILE_DATE');
     if (anchors.length) tasks = tasks.concat(Tasks.reanchor('PROJECT', next, anchors));
     var PROJECT_ROLES = { tax_advisor_email: ['ADVISOR'], tax_preparer_email: ['PREPARER'], peer_reviewer_email: ['PEER_REVIEWER'], os_email: ['OS'] };
     Object.keys(PROJECT_ROLES).forEach(function (k) {

@@ -42,12 +42,26 @@ var Tasks = (function () {
     }
   }
 
+  var EFILE_LEAD_DAYS = 7;      // filing tasks sit this many days before the filing deadline
+  var LATE_FALLBACK_DAYS = 45;  // deadline already past (or none): keep the work moving from the project start
+
+  /** The date the filing tasks count from: a typed e-file date, else deadline minus 7, else project start plus 45. */
+  function efileBase_(rec) {
+    if (rec.efile_date) return rec.efile_date;
+    if (rec.filing_deadline) {
+      var auto = addDays_(rec.filing_deadline, -EFILE_LEAD_DAYS);
+      if (auto >= todayIso_()) return auto;
+    }
+    var start = rec.project_start_date || (rec.created_at ? String(rec.created_at).slice(0, 10) : '');
+    return start ? addDays_(start, LATE_FALLBACK_DAYS) : '';
+  }
+
   function anchorDate(anchor, entityType, rec) {
     switch (anchor) {
       case 'CLAIMED_AT': return rec.onboarding_claimed_at ? String(rec.onboarding_claimed_at).slice(0, 10) : todayIso_();
       case 'PROJECT_START': return rec.project_start_date || (rec.created_at ? String(rec.created_at).slice(0, 10) : todayIso_());
       case 'FILING_DEADLINE': return rec.filing_deadline || '';
-      case 'EFILE_DATE': return rec.efile_date || '';
+      case 'EFILE_DATE': return efileBase_(rec);
       default: return '';
     }
   }
@@ -292,6 +306,6 @@ var Tasks = (function () {
   return {
     forEntity: forEntity, roleAssignee: roleAssignee, materialize: materialize, reanchor: reanchor, fillRoleAssignees: fillRoleAssignees, reassignRole: reassignRole,
     setStatus: setStatus, create: create, update: update, remove: remove, toggleChecklist: toggleChecklist,
-    progressIndex: progressIndex, computeDue: computeDue,
+    progressIndex: progressIndex, computeDue: computeDue, efileBase: efileBase_,
   };
 })();

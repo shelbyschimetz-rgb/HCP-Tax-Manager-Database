@@ -330,6 +330,7 @@ export function Settings() {
         <ReleaseCard s={s} />
         <HoldYearsCard s={s} onSaved={() => api('getSettings', {}).then((d) => setS(d)).catch(() => {})} />
         <RestoreCard s={s} />
+        <FilingDatesCard s={s} />
         <TaskCleanupCard />
         <BkReassignCard />
         <DigestCard s={s} f={f} set={set} save={save} />
@@ -571,6 +572,78 @@ function RestoreCard({ s }) {
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Removed ' + done.removed + ' tasks from ' + done.projects + ' projects' + (done.kept ? ' (' + done.kept + ' already started, kept).' : '.') : 'Added ' + done.tasks + ' tasks to ' + done.projects + ' projects.'}</div>}
       {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last restore {relTime(g.last.ran_at)}: {g.last.tasks} tasks on {g.last.projects} projects.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Date the filing tasks that have no due date ---------------- */
+
+function FilingDatesCard({ s }) {
+  const g = s.filing_dates || { last: null };
+  const [plan, setPlan] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  async function preview() {
+    setBusy('preview'); setDone(null);
+    try { setPlan(await api('filingDatesPreview', {})); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function apply() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'filing task dates', what: 'filing task dates', action: 'filingDatesApply', payload: {} });
+      setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function undo() {
+    if (!window.confirm('Clear the dates this card gave the filing tasks?')) return;
+    setBusy('undo');
+    try {
+      const r = await mutate({ label: 'filing dates undo', what: 'filing dates undo', action: 'filingDatesUndo', payload: {} });
+      setDone({ kind: 'undo', ...r }); setPlan(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const t = plan && plan.totals;
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Date the filing tasks that have no due date</h3>
+      <p className="muted small">E-file return, Confirm IRS acceptance and Deliver signed copies now date themselves: 7, 6 and 5 days before the filing deadline, or project start + 45 days when the deadline has already passed. Typing an e-file date or a date on the task itself still wins. New projects do this on their own. This card dates the open ones that are still blank, for tax year 2026 through this year. Earlier years are listed for you to handle by hand and are never changed.</p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo: clear those dates'}</button>}
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{t.projects}</strong> projects, <strong>{t.tasks}</strong> tasks would get a date{t.late ? ' (' + t.late + ' projects use start + 45 because the deadline has passed)' : ''}.</div>
+          <div><strong>{t.manual_projects}</strong> projects ({t.manual_tasks} tasks) are tax year 2025 or earlier and are left for you to date by hand.{t.future_projects ? ' ' + t.future_projects + ' projects are for a later tax year and are skipped.' : ''}</div>
+          {plan.rows.length > 0 && (
+            <div style={{ maxHeight: 220, overflow: 'auto' }}>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Year</th><th>Deadline</th><th>Based on</th><th>E-file task due</th><th>Tasks</th></tr></thead>
+                <tbody>{plan.rows.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td>{r.tax_year}</td><td className="mono">{r.deadline || '—'}</td><td>{r.basis}</td><td className="mono">{r.first}</td><td>{r.tasks}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {plan.manual.length > 0 && (
+            <details><summary className="small">Handle by hand: tax year 2025 and earlier ({plan.manual.length})</summary>
+              <table className="tm-table small"><thead><tr><th>Pro</th><th>Project</th><th>Year</th><th>Deadline</th><th>Tasks</th></tr></thead>
+                <tbody>{plan.manual.map((r) => (
+                  <tr key={r.project_id}><td>{r.business_name}</td><td className="mono">{r.project_id}</td><td>{r.tax_year}</td><td className="mono">{r.deadline || '—'}</td><td>{r.tasks}</td></tr>
+                ))}</tbody></table>
+            </details>
+          )}
+          {t.projects > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => { if (window.confirm('Date ' + t.tasks + ' filing tasks on ' + t.projects + ' projects? Make a copy of the database sheet first. Undo is on this card.')) apply(); }}>{busy === 'run' ? 'Working…' : 'Apply'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+            </div>
+          ) : <div className="small">Nothing to date.</div>}
+        </div>
+      )}
+      {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Cleared ' + done.tasks + ' dates.' : 'Dated ' + done.tasks + ' tasks on ' + done.projects + ' projects.'}</div>}
+      {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.projects} projects, {g.last.tasks} tasks.</p>}
     </div>
   );
 }
