@@ -1466,6 +1466,7 @@ test('start date fix: wrong early start dates move to the creation day, tasks re
   gas.call('createPro', { fields: { org_id: '8401', business_name: 'Start Co', assigned_advisor_email: ADV_A } });
   const bad = gas.call('createProject', { fields: { org_id: '8401', filing_type: 'F1040', tax_year: YR, project_start_date: (YR - 2) + '-01-01' } }).project;
   const ok = gas.call('createProject', { fields: { org_id: '8401', filing_type: 'S_CORP', tax_year: YR - 1 } }).project;
+  gas.call('createProject', { fields: { org_id: '8401', filing_type: 'PARTNERSHIP', tax_year: YR - 1, project_start_date: (YR - 1) + '-01-01' } }); // older year: left alone
   const tasksOf = (p) => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
   const first = () => tasksOf(bad).find(t => /review status of inha/i.test(t.title));
   const doneT = tasksOf(bad).find(t => /check doc request/i.test(t.title));
@@ -1475,7 +1476,7 @@ test('start date fix: wrong early start dates move to the creation day, tasks re
   const pv = gas.call('startFixPreview', {});
   assert.deepEqual(pv.rows.map(r => r.project_id), [bad.project_id], 'only the suspect project');
   assert.equal(first().due_date, (YR - 2) + '-01-01', 'preview wrote nothing');
-  const run = gas.call('startFixApply', { mode: 'CREATED' });
+  const run = gas.call('startFixApply', {});
   assert.equal(run.projects, 1);
   const created = String(gas.ctx.Db.get('Projects', bad.project_id).created_at).slice(0, 10);
   assert.equal(gas.ctx.Db.get('Projects', bad.project_id).project_start_date, created);
@@ -1485,7 +1486,7 @@ test('start date fix: wrong early start dates move to the creation day, tasks re
   const undo = gas.call('startFixUndo', {});
   assert.equal(undo.projects, 1);
   assert.equal(first().due_date, (YR - 2) + '-01-01');
-  assert.equal(gas.call('startFixApply', {}).projects, 1, 'default moves the start to today');
+  assert.equal(gas.call('startFixApply', { mode: 'TODAY' }).projects, 1, 'today mode moves the start to today');
   assert.equal(first().due_date, gas.ctx.todayIso_());
 });
 

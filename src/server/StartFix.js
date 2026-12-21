@@ -1,8 +1,8 @@
 /**
  * StartFix: one-time repair of project start dates that were typed wrong (for example Jan 1 of an
  * earlier year). A start date is "suspect" when the project is open and its start is in an earlier year
- * than the tax year, or is January 1 of the tax year or earlier. The corrected start is the day the
- * project was created (what the form would have defaulted to) or today. Changing the start re-dates the
+ * than the tax year, or is January 1 of the tax year or earlier. Only the current tax year is looked at. The corrected start is the day the
+ * project was created (the default; what the form would have defaulted to) or today. Changing the start re-dates the
  * project's open start-based tasks; done tasks and tasks waiting on an earlier step are left alone.
  * plan() writes nothing. run() remembers each old date so undo() can put it back.
  */
@@ -14,6 +14,7 @@ var StartFix = (function () {
     var s = String(p.project_start_date || '');
     var y = Number(p.tax_year);
     if (!s || !y || p.archived || p.pipeline_status === 'COMPLETE') return false;
+    if (y < Number(todayIso_().slice(0, 4))) return false; // older returns may have been started on purpose
     var sy = Number(s.slice(0, 4));
     return (sy < y && y <= Number(todayIso_().slice(0, 4))) || (s.slice(5) === '01-01' && sy <= y);
   }
@@ -23,10 +24,10 @@ var StartFix = (function () {
     return /^\d{4}-\d{2}-\d{2}$/.test(c) ? c : todayIso_();
   }
 
-  function target_(p, mode) { return mode === 'CREATED' ? created_(p) : todayIso_(); }
+  function target_(p, mode) { return mode === 'TODAY' ? todayIso_() : created_(p); }
 
   function plan(mode) {
-    mode = mode === 'CREATED' ? 'CREATED' : 'TODAY';
+    mode = mode === 'TODAY' ? 'TODAY' : 'CREATED';
     var pros = {};
     Db.list('Pros').forEach(function (x) { pros[x.org_id] = x; });
     var tasks = Db.list('Tasks');

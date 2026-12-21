@@ -579,7 +579,7 @@ function RestoreCard({ s }) {
 
 function StartFixCard({ s }) {
   const g = s.start_fix || { last: null };
-  const [mode, setMode] = React.useState('TODAY');
+  const [mode, setMode] = React.useState('CREATED');
   const [plan, setPlan] = React.useState(null);
   const [done, setDone] = React.useState(null);
   const [busy, setBusy] = React.useState('');
@@ -609,11 +609,11 @@ function StartFixCard({ s }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Fix project start dates that look wrong</h3>
-      <p className="muted small">Finds open projects whose Project start is in an earlier year than a tax year that has begun, or is January 1 of the tax year or earlier. It moves the start to today (or the day the project was created) and re-dates that project's open start-based tasks: document gathering and the extension decision. Done tasks, tasks waiting on an earlier step, and extension and filing dates are left alone. Nothing changes until you apply.</p>
+      <p className="muted small">Finds open projects whose Project start is in an earlier year than the tax year, or is January 1 of the tax year or earlier. Only the current tax year is checked; older returns are left alone. It moves the start to the day the project was created (or today) and re-dates that project's open start-based tasks: document gathering and the extension decision. Done tasks, tasks waiting on an earlier step, and extension and filing dates are left alone. Nothing changes until you apply.</p>
       <div className="small" style={{ marginBottom: 8 }}>
         <strong>Move the start to:</strong>{' '}
-        <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> today (recommended)</label>
-        <label><input type="radio" checked={mode === 'CREATED'} onChange={() => { setMode('CREATED'); setPlan(null); }} /> the day the project was created (those tasks will show as overdue)</label>
+        <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'CREATED'} onChange={() => { setMode('CREATED'); setPlan(null); }} /> the day the project was created (recommended; early tasks will show as overdue)</label>
+        <label><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> today (nothing overdue)</label>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" disabled={!!busy} onClick={() => preview()}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
