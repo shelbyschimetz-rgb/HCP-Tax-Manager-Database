@@ -609,7 +609,7 @@ function FilingDatesCard({ s }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Date the filing tasks that have no due date</h3>
-      <p className="muted small">E-file return, Confirm IRS acceptance and Deliver signed copies now date themselves: 7, 6 and 5 days before the filing deadline, (a project already past that point is left undated). Typing an e-file date or a date on the task itself still wins. New projects do this on their own. This card dates the open ones that are still blank, for tax year 2026 through this year. Earlier years are listed for you to handle by hand and are never changed.</p>
+      <p className="muted small">E-file return, Confirm IRS acceptance and Deliver signed copies now date themselves: 7, 6 and 5 days before the filing deadline. This card leaves any project already past that point undated. Typing an e-file date or a date on the task itself still wins. New projects do this on their own. This card dates the open ones that are still blank, for tax year 2026 through this year. Earlier years are listed for you to handle by hand and are never changed.</p>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
         {g.last && <button className="btn" disabled={!!busy} onClick={undo}>{busy === 'undo' ? 'Working…' : 'Undo: clear those dates'}</button>}
