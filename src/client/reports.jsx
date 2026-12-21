@@ -616,7 +616,7 @@ function FilingDatesCard({ s }) {
       </div>
       {plan && (
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
-          <div><strong>{t.projects}</strong> projects, <strong>{t.tasks}</strong> tasks would get a date{t.late ? '.</div>
+          <div><strong>{t.projects}</strong> projects, <strong>{t.tasks}</strong> tasks would get a date.</div>
           <div><strong>{t.manual_projects}</strong> projects ({t.manual_tasks} tasks) are left for you: tax year 2025 or earlier{t.late_projects ? ', or ' + t.late_projects + ' with a deadline that is too close or past' : ''}.{t.future_projects ? ' ' + t.future_projects + ' projects are for a later tax year and are skipped.' : ''}</div>
           {plan.rows.length > 0 && (
             <div style={{ maxHeight: 220, overflow: 'auto' }}>

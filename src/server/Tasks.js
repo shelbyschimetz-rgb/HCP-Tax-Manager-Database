@@ -42,18 +42,17 @@ var Tasks = (function () {
     }
   }
 
-  var EFILE_LEAD_DAYS = 7;      // filing tasks sit this many days before the filing deadline
-  var LATE_FALLBACK_DAYS = 45;  // deadline already past (or none): keep the work moving from the project start
+  var EFILE_LEAD_DAYS = 7; // the filing tasks sit this many days before the filing deadline
 
-  /** The date the filing tasks count from: a typed e-file date, else deadline minus 7, else project start plus 45. */
+  /**
+   * The date the filing tasks count from: a typed e-file date, else the filing deadline minus 7 days.
+   * When that date has already passed there is no date, so a late project is not buried in overdue tasks.
+   */
   function efileBase_(rec) {
     if (rec.efile_date) return rec.efile_date;
-    if (rec.filing_deadline) {
-      var auto = addDays_(rec.filing_deadline, -EFILE_LEAD_DAYS);
-      if (auto >= todayIso_()) return auto;
-    }
-    var start = rec.project_start_date || (rec.created_at ? String(rec.created_at).slice(0, 10) : '');
-    return start ? addDays_(start, LATE_FALLBACK_DAYS) : '';
+    if (!rec.filing_deadline) return '';
+    var auto = addDays_(rec.filing_deadline, -EFILE_LEAD_DAYS);
+    return auto >= todayIso_() ? auto : '';
   }
 
   function anchorDate(anchor, entityType, rec) {

@@ -175,7 +175,7 @@ test('claim from inbox: lifecycle → onboarding scheduled, pro tasks materializ
   assert.equal(gas.call('bootstrap', {}).inbox.length, 0);
 });
 
-test('filing tasks date themselves from the deadline (7, 6, 5 days before), fall back to start + 45 when late, follow edits, keep hand dates', () => {
+test('filing tasks date themselves from the deadline (7, 6, 5 days before), stay undated when late, follow edits, keep hand dates', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '8501', business_name: 'Auto Filing Co', assigned_advisor_email: ADV_A } });
   const p = gas.call('createProject', { fields: { org_id: '8501', filing_type: 'S_CORP', tax_year: YR } }).project; // deadline Mar 15 of next year
@@ -193,10 +193,10 @@ test('filing tasks date themselves from the deadline (7, 6, 5 days before), fall
   const after = dates(p.project_id);
   assert.equal(after[0].due_date, minus(newDl, 7));
   assert.equal(after[1].due_date, '2030-01-01', 'hand-typed date kept');
-  // deadline already past: project start + 45
+  // deadline already past: the filing tasks go undated
   cur = gas.ctx.Db.get('Projects', p.project_id);
   gas.call('updateProject', { project_id: p.project_id, patch: { filing_deadline: (YR - 3) + '-03-15', project_start_date: YR + '-02-01' }, row_version: cur.row_version });
-  assert.equal(dates(p.project_id)[0].due_date, ymd(new Date(Date.parse(YR + '-02-01T00:00:00Z') + 45 * 864e5)), 'start + 45 days');
+  assert.ok(!dates(p.project_id)[0].due_date, 'deadline in the past: undated');
   // typing a real e-file date wins
   cur = gas.ctx.Db.get('Projects', p.project_id);
   gas.call('updateProject', { project_id: p.project_id, patch: { efile_date: YR + '-04-01' }, row_version: cur.row_version });
@@ -226,6 +226,23 @@ test('filing dates card: dates blank filing tasks for 2026+, lists older years, 
   assert.equal(ef(cur).due_date, '');
 });
 
+test('a project started after its usual deadline gets deadline = start + 60; early tasks dated, extension and filing tasks undated until a date is typed', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8503', business_name: 'Late Co', assigned_advisor_email: ADV_A } });
+  const start = (YR + 1) + '-06-01'; // the usual deadline for tax year YR is (YR+1)-03-15, before this start
+  const res = gas.call('createProject', { fields: { org_id: '8503', filing_type: 'S_CORP', tax_year: YR, project_start_date: start } });
+  assert.equal(res.project.filing_deadline, (YR + 1) + '-07-31', 'start + 60 days');
+  const t = (title) => res.tasks.find(x => x.title === title);
+  assert.equal(t('Review status of INHA books').due_date, start, 'early tasks dated from the start');
+  assert.ok(!t('File extension').due_date && !t('E-file return').due_date, 'deadline-driven tasks undated');
+  const cur = gas.ctx.Db.get('Projects', res.project.project_id);
+  gas.call('updateProject', { project_id: res.project.project_id, patch: { project_start_date: (YR + 1) + '-06-10' }, row_version: cur.row_version });
+  assert.ok(!gas.ctx.Db.get('Tasks', t('E-file return').task_id).due_date, 'a start edit does not date them');
+  const cur2 = gas.ctx.Db.get('Projects', res.project.project_id);
+  gas.call('updateProject', { project_id: res.project.project_id, patch: { efile_date: (YR + 1) + '-07-20' }, row_version: cur2.row_version });
+  assert.equal(gas.ctx.Db.get('Tasks', t('E-file return').task_id).due_date, (YR + 1) + '-07-20', 'typing an e-file date dates them');
+});
+
 test('project create: id, deadline, stage history, lifecycle bump, template tasks with subtasks/blocked-by/checklist', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '749297', business_name: 'Hundred Year Plumbing', lifecycle_status: 'ONBOARDED', bk_lead_email: BK } });
@@ -246,7 +263,7 @@ test('project create: id, deadline, stage history, lifecycle bump, template task
   assert.equal(peer.checklist.length, 10);
   assert.equal(peer.assignee_email, '');
   const efile = res.tasks.find(t => t.title === 'E-file return');
-  assert.equal(efile.due_date, '2026-02-19', 'no e-file date and the deadline has passed: project start + 45 days');
+  assert.ok(!efile.due_date, 'no e-file date and the deadline has passed: left undated');
   assert.equal(res.tasks.find(t => t.title === 'Review status of INHA books').assignee_email, BK);
   // second project same year/type gets suffixed id
   const again = gas.call('createProject', { fields: { org_id: '749297', filing_type: 'S_CORP', tax_year: 2025 } });
