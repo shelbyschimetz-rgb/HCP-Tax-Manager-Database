@@ -99,7 +99,7 @@ export function ProDetail({ orgId, inDrawer }) {
 
   const tabs = [
     { id: 'tasks', label: 'Tasks', icon: 'check-circle', badge: tasks.length },
-    { id: 'overview', label: 'Overview', icon: 'file-text' },
+    { id: 'overview', label: 'Pro overview', icon: 'file-text' },
     { id: 'intake', label: 'Intake answers', icon: 'wand' },
     { id: 'projects', label: 'Projects', icon: 'briefcase', badge: projects.length },
     { id: 'notes', label: 'Notes', icon: 'file-text', badge: notes.length },
@@ -108,11 +108,12 @@ export function ProDetail({ orgId, inDrawer }) {
 
   return (
     <div data-screen-label="Pro detail">
-      <div className="ph">
+      <div className="ph is-pro">
         <div style={{ minWidth: 0 }}>
           <div className="ph-title">
             <span className="av xl" style={{ background: 'var(--primary-main)' }}>{initialsOf(p.business_name)}</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+              <div className="ph-kicker">Pro · the business</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.business_name}</span>
                 <button className={cx('tb-icon-btn', starred && 'starred')} style={{ width: 28, height: 28 }} title={starred ? 'Unstar' : 'Star'} onClick={() => toggleStar('pro', orgId)}>
@@ -535,7 +536,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
   const activeReview = detail ? (detail.reviews || []).find((r) => ['SUBMITTED', 'IN_REVIEW', 'REWORK'].includes(r.status)) : null;
   const tabs = [
     { id: 'tasks', label: 'Tasks', icon: 'check-circle', badge: tasks.length },
-    { id: 'overview', label: 'Overview', icon: 'file-text' },
+    { id: 'overview', label: 'Project overview', icon: 'file-text' },
     { id: 'stages', label: 'Time & stages', icon: 'timer' },
     { id: 'outstanding', label: 'Outstanding items', icon: 'flag', badge: openItems || null },
     { id: 'review', label: 'Peer review', icon: 'eye' },
@@ -545,17 +546,19 @@ export function ProjectDetail({ projectId, inDrawer }) {
 
   return (
     <div data-screen-label="Project detail">
-      <div className="ph">
+      <div className="ph is-project">
         <div style={{ minWidth: 0 }}>
           <div className="ph-title">
             <span className="av xl" style={{ background: 'var(--primary-main)' }}><Icon name="briefcase" size={18} /></span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+              <div className="ph-kicker">Project · one tax return for a pro</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.business_name}</span>
                 <span className="muted small">· TY{p.tax_year} {label('FILING_TYPE', p.filing_type)}</span>
                 <SavedTick savedKey={'project:' + projectId} />
               </div>
               <div className="ph-meta" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span title="The pro this project belongs to">Pro: <a className="cell-link" style={{ cursor: 'pointer' }} onClick={() => openRecord('pro', p.org_id)}>{p.business_name}</a></span><span>·</span>
                 <span className="mono" title="Pro org ID">Org {p.org_id}</span><span>·</span>
                 <span className="mono">{p.project_id}</span><span>·</span>
                 <InlineEdit value={p.pipeline_status} type="select" options={enumOptions('PIPELINE_STATUS')} display={<Pill kind="pipeline" value={p.pipeline_status} />}
@@ -572,6 +575,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
           </div>
         </div>
         <div className="ph-actions">
+          <button className="btn" onClick={() => openRecord('pro', p.org_id)} title="Go to the pro's page"><Icon name="users" size={14} /> Back to pro</button>
           <WorkTimerButton project={p} />
           <button className="btn" disabled={!pro || !pro.drive_folder_url} title={pro && pro.drive_folder_url ? 'Open the pro\'s Drive folder' : 'No Drive folder yet — create it from the pro'}
             onClick={() => pro && safeUrl(pro.drive_folder_url) && window.open(safeUrl(pro.drive_folder_url), '_blank')}><Icon name="paperclip" size={14} /> Files</button>
@@ -618,6 +622,23 @@ export function ProjectDetail({ projectId, inDrawer }) {
   );
 }
 
+// Changing the tax year does not move the filing deadline by itself, so offer to.
+const DEADLINE_MMDD = { F1040_SCHC: '04-15', F1040: '04-15', S_CORP: '03-15', PARTNERSHIP: '03-15', C_CORP: '04-15' };
+export function changeTaxYear(project, v) {
+  const y = Number(v);
+  if (!y || y === Number(project.tax_year)) return Promise.resolve();
+  const mmdd = (project.filing_deadline && String(project.filing_deadline).slice(5, 10)) || DEADLINE_MMDD[project.filing_type];
+  const newDeadline = mmdd ? (y + 1) + '-' + mmdd : '';
+  const stale = newDeadline && project.filing_deadline !== newDeadline;
+  const p = updateProject(project, { tax_year: y }, 'tax year').catch(() => {});
+  if (!stale) return p;
+  return p.then(() => {
+    const msg = 'Tax year is now ' + y + '.\n\nAlso move the filing deadline to ' + newDeadline
+      + (project.filing_deadline ? ' (it is ' + project.filing_deadline + ' now)' : '') + '?\n\nThis re-dates the tasks that follow the deadline. The project ID and the project start date stay as they are.';
+    if (window.confirm(msg)) return updateProject(project, { filing_deadline: newDeadline }, 'filing deadline').catch(() => {});
+  });
+}
+
 function ProjectOverview({ project }) {
   const save = (field) => (v) => updateProject(project, { [field]: v }, field.replace(/_/g, ' ')).catch(() => {});
   const E = (field, opts = {}) => <InlineEdit value={project[field]} onSave={save(field)} {...opts} />;
@@ -626,7 +647,7 @@ function ProjectOverview({ project }) {
     <>
       <FieldGroup title="Project">
         <Field label="Filing type">{E('filing_type', { type: 'select', options: enumOptions('FILING_TYPE'), display: label('FILING_TYPE', project.filing_type) })}</Field>
-        <Field label="Tax year">{E('tax_year', { type: 'number', mono: true })}</Field>
+        <Field label="Tax year"><InlineEdit value={project.tax_year} type="number" mono onSave={(v) => changeTaxYear(project, v)} /></Field>
         <Field label="Filing deadline">{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
         <Field label="Project start">{E('project_start_date', { type: 'date', mono: true, display: project.project_start_date ? fmtDue(project.project_start_date, true) : null })}</Field>
         <Field label="States covered">{E('states_covered')}</Field>
@@ -669,7 +690,7 @@ function ProjectSideMeta({ project, pro }) {
         <div className="field"><span className="lbl">Pro</span><span className="val"><a className="cell-link" onClick={() => openRecord('pro', project.org_id)} style={{ cursor: 'pointer' }}>{project.business_name}</a></span></div>
         <div className="field"><span className="lbl">Stage</span><span className="val"><Pill kind="pipeline" value={project.pipeline_status} /></span></div>
         <div className="field"><span className="lbl">Filing</span><span className="val">{label('FILING_TYPE', project.filing_type)}</span></div>
-        <div className="field"><span className="lbl">Tax year</span><span className="val mono">{project.tax_year}</span></div>
+        <div className="field"><span className="lbl">Tax year</span><span className="val"><InlineEdit value={project.tax_year} type="number" mono onSave={(v) => changeTaxYear(project, v)} /></span></div>
         <div className="field"><span className="lbl">Deadline</span><span className={'val mono ' + (project.pipeline_status !== 'COMPLETE' ? dueClass(project.filing_deadline) : '')}>{project.filing_deadline ? fmtDue(project.filing_deadline, true) : '—'}</span></div>
         <div className="field"><span className="lbl">Advisor</span><span className="val"><AssignSelect value={project.tax_advisor_email} roles={['ADVISOR']} onChange={(v) => updateProject(project, { tax_advisor_email: v }, 'advisor').then(() => toast('success', 'Advisor changed. Their open tasks on this return moved too.')).catch(() => {})} /></span></div>
         <div className="field"><span className="lbl">Preparer</span><span className="val"><AssignSelect value={project.tax_preparer_email} roles={['PREPARER', 'ADVISOR']} onChange={(v) => updateProject(project, { tax_preparer_email: v }, 'preparer').catch(() => {})} /></span></div>

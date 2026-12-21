@@ -115,7 +115,7 @@ function App() {
   const crumbs = (() => {
     switch (view) {
       case 'pro': return [{ label: 'Pros', onClick: () => navigate({ view: 'pros' }) }, { label: pro ? pro.business_name : route.id }];
-      case 'project': return [{ label: 'Projects', onClick: () => navigate({ view: 'projects' }) }, { label: project ? project.business_name + ' · TY' + project.tax_year : route.id }];
+      case 'project': return project ? [{ label: 'Pros', onClick: () => navigate({ view: 'pros' }) }, { label: project.business_name, onClick: () => navigate({ view: 'pro', id: project.org_id }) }, { label: 'Project · TY' + project.tax_year }] : [{ label: 'Projects', onClick: () => navigate({ view: 'projects' }) }, { label: route.id }];
       case 'intake': return [{ label: 'Inbox', onClick: () => navigate({ view: 'inbox' }) }, { label: 'Onboarding' + (intakePro ? ' · ' + intakePro.business_name : '') }];
       default: return [{ label: (skin && (view === 'game' ? skin.game : skin.nav[view])) || VIEW_TITLES[view] || 'Home' }];
     }

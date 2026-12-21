@@ -1461,6 +1461,38 @@ test('waiting tasks stay out of My Tasks, the morning digest and overdue counts,
   assert.ok(gas.call('getProjectDetail', { project_id: p.project_id }).tasks.some(t => t.task_id === prep.task_id));
 });
 
+test('hold a tax year: its later steps leave My Tasks, the digest and overdue counts; document gathering stays; clearing brings them back', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8301', business_name: 'Hold Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8301', filing_type: 'F1040', tax_year: 2026, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const other = gas.call('createProject', { fields: { org_id: '8301', filing_type: 'F1040', tax_year: 2025, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const past = gas.ctx.addDays_(gas.ctx.todayIso_(), -3);
+  const tasks = (proj) => gas.ctx.Db.where('Tasks', t => t.entity_id === proj.project_id);
+  const pick = (proj, sec) => tasks(proj).find(t => t.section === sec && !t.parent_task_id);
+  // give a doc gathering task and a prep task (not waiting) to the preparer, both overdue
+  const dg = pick(p, 'DOC_GATHERING'), prep = pick(p, 'PREP'), prep25 = pick(other, 'PREP');
+  const ext = tasks(p).find(t => /determine if extension/i.test(t.title));
+  [dg, prep, prep25, ext].forEach(t => gas.ctx.Db.update('Tasks', t.task_id, { assignee_email: PREP, due_date: past }));
+  const mine = () => asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  assert.ok(mine().includes(prep.task_id), 'before: later steps show');
+  const pv = gas.call('holdPreview', { years: '2026' });
+  assert.ok(pv.tasks >= 3 && pv.by_section.some(x => x.section === 'PREP') && !pv.by_section.some(x => x.section === 'DOC_GATHERING'));
+  assert.ok(mine().includes(prep.task_id));
+  assert.equal(gas.raw('saveSettings', { settings: { daily_hold_years: '20x6' } }).code, 'VALIDATION');
+  const overdueIn = () => Number((gas.call('digestPreview', {}, PREP).text.match(/(\d+) overdue/) || [0, 0])[1]);
+  assert.equal(overdueIn(), 4);
+  gas.call('saveSettings', { settings: { daily_hold_years: '2026' } });
+  assert.equal(gas.call('getSettings', {}).hold_years, '2026');
+  const now = mine();
+  assert.ok(!now.includes(prep.task_id), 'prep of the held year leaves My Tasks');
+  assert.ok(now.includes(dg.task_id) && now.includes(ext.task_id), 'document gathering and the extension decision stay');
+  assert.ok(now.includes(prep25.task_id), 'other tax years are untouched');
+  assert.equal(overdueIn(), 3, 'the digest drops the held later step');
+  assert.ok(gas.call('getProjectDetail', { project_id: p.project_id }).tasks.some(t => t.task_id === prep.task_id), 'still in the project');
+  gas.call('saveSettings', { settings: { daily_hold_years: '' } });
+  assert.ok(mine().includes(prep.task_id), 'clearing brings them back');
+});
+
 test('start date fix: wrong early start dates move to the creation day, tasks re-date, done tasks stay, undo puts it back', () => {
   const gas = fresh();
   gas.call('createPro', { fields: { org_id: '8401', business_name: 'Start Co', assigned_advisor_email: ADV_A } });

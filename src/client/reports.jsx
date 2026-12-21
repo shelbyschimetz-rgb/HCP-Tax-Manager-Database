@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, Person, Pill } from './ui.jsx';
 import { useStore, api, mutate, toast, refreshAll, setState } from './store.js';
 import { openRecord } from './nav.js';
-import { label, toCSV, downloadCSV, churnPlanCSV, fmtTsShort, fmtMinutes, relTime, today } from './util.js';
+import { label, toCSV, downloadCSV, churnPlanCSV, fmtTsShort, fmtMinutes, relTime, today, sectionLabel } from './util.js';
 import { PeerReviewReport } from './review.jsx';
 import { PipelineReport, CycleReport } from './report-views.jsx';
 
@@ -329,6 +329,7 @@ export function Settings() {
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <ReleaseCard s={s} />
         <StartFixCard s={s} />
+        <HoldYearsCard s={s} onSaved={() => api('getSettings', {}).then((d) => setS(d)).catch(() => {})} />
         <RestoreCard s={s} />
         <TaskCleanupCard />
         <BkReassignCard />
@@ -640,6 +641,50 @@ function StartFixCard({ s }) {
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Put back ' + done.projects + ' start dates' + (done.skipped ? ' (' + done.skipped + ' were changed since, left alone).' : '.') : 'Changed ' + done.projects + ' start dates and re-dated ' + done.tasks + ' tasks.'}</div>}
       {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.projects} projects, {g.last.tasks} tasks.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Keep later steps of a tax year off the daily lists ---------------- */
+
+function HoldYearsCard({ s, onSaved }) {
+  const [years, setYears] = React.useState(s.hold_years || '');
+  const [plan, setPlan] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  const teamBy = useStore((st) => st.teamBy);
+  async function preview() {
+    setBusy('preview');
+    try { setPlan(await api('holdPreview', { years })); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function save() {
+    setBusy('save');
+    try {
+      await mutate({ label: 'daily lists', what: 'daily lists', action: 'saveSettings', payload: { settings: { daily_hold_years: years } } });
+      toast('success', years.trim() ? 'Saved. Later steps of ' + years + ' returns are out of My Tasks and the daily email.' : 'Saved. Nothing is held back.');
+      setPlan(null); onSaved(); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  const saved = (s.hold_years || '') === years.trim();
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Keep later steps of a tax year off the daily lists</h3>
+      <p className="muted small">For the tax years listed here, document gathering and the extension decision stay in My Tasks and the morning email. Everything after that (preparation, review, filing) stays in its project but is left out of My Tasks, the morning email and overdue counts. Clear the box to bring them back. Nothing in the projects changes.</p>
+      <label className="lbl">Tax years (for example 2026, or 2026, 2025)</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input className="tm-input mono" style={{ maxWidth: 220 }} value={years} onChange={(e) => { setYears(e.target.value); setPlan(null); }} placeholder="2026" />
+        <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+        <button className="btn primary" disabled={!!busy || saved} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div><strong>{plan.tasks}</strong> assigned tasks on <strong>{plan.projects}</strong> projects would leave My Tasks and the morning email.</div>
+          {plan.by_section.length > 0 && <div className="small">{plan.by_section.map((x) => sectionLabel(x.section) + ' ' + x.count).join(' · ')}</div>}
+          {plan.by_person.length > 0 && <div className="small muted">{plan.by_person.slice(0, 12).map((x) => ((teamBy && teamBy[x.email] && teamBy[x.email].name) || x.email) + ' ' + x.count).join(' · ')}</div>}
+        </div>
+      )}
+      {s.hold_years && <p className="small muted" style={{ marginBottom: 0 }}>On now for: {s.hold_years}.</p>}
     </div>
   );
 }

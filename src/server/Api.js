@@ -145,6 +145,7 @@ var API_ACTIONS = {
   startFixPreview: ADMIN_R(function (p) { return StartFix.plan(p.mode); }),
   startFixApply: ADMIN_M(function (p) { return StartFix.run(p.mode); }),
   startFixUndo: ADMIN_M(function () { return StartFix.undo(); }),
+  holdPreview: ADMIN_R(function (p) { return Release.holdPreview(String(p.years || '').split(/[,\s]+/).filter(function (y) { return /^\d{4}$/.test(y); })); }),
   restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
   restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
   restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
@@ -224,9 +225,11 @@ var Boot = {
     });
 
     var cutoff = addDays_(today, -14);
+    var holdYears = Release.holdYears();
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
       if (Release.held(t, taskBy)) return false; // waiting on the step before it
+      if (holdYears.length && Release.heldByYear(t, projBy[t.entity_id], holdYears)) return false; // later steps of a held tax year
       if (Snooze.isSnoozed(t)) return false; // snoozed until its date
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;
@@ -388,6 +391,7 @@ var Boot = {
       game: Game.settings(),
       release: Release.status(),
       start_fix: StartFix.status(),
+      hold_years: Release.holdYears().join(', '),
       restore: Restore.status(),
       digest: Digest.status(),
       churn: (function () {
@@ -424,6 +428,11 @@ var Boot = {
         setProp_(PROP.CHURN_SHEET_ID, cid);
         if (cTab) setProp_(PROP.CHURN_TAB, cTab);
       }
+    }
+    if ('daily_hold_years' in s) {
+      var yrs = String(s.daily_hold_years || '').split(/[,\s]+/).filter(Boolean);
+      if (yrs.some(function (y) { return !/^\d{4}$/.test(y); })) throw new AppError('Tax years look like 2026, separated by commas.', 'VALIDATION');
+      setProp_(PROP.DAILY_HOLD_YEARS, yrs.join(','));
     }
     if ('game_enabled' in s) setProp_(PROP.GAME_ENABLED, s.game_enabled ? 'true' : 'false');
     ['game_start', 'game_end'].forEach(function (k) {
