@@ -191,7 +191,7 @@ export function DialogHost() {
       </>}>
       {d.message && <p style={{ margin: '0 0 12px', color: 'var(--fg-secondary)', lineHeight: 1.5 }}>{d.message}</p>}
       {d.input && (
-        <input className="tm-input" autoFocus placeholder={d.placeholder || ''} value={val}
+        <input className="tm-input" type={d.inputType || 'text'} autoFocus placeholder={d.placeholder || ''} value={val}
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (!d.required || val.trim())) close(val.trim()); }} />
       )}
@@ -326,11 +326,12 @@ export function InlineEdit({ value, display, type = 'text', options, onSave, pla
   return <input {...common} type={type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'} />;
 }
 
-export function Field({ label: lbl, children }) {
+export function Field({ label: lbl, children, hint }) {
   return (
     <div className="field">
       <span className="lbl">{lbl}</span>
       {children}
+      {hint && <span className="muted small" style={{ gridColumn: 2, marginTop: -2 }}>{hint}</span>}
     </div>
   );
 }

@@ -622,22 +622,42 @@ export function ProjectDetail({ projectId, inDrawer }) {
   );
 }
 
-// Changing the tax year does not move the filing deadline by itself, so offer to.
+// Changing the tax year or the filing type does not move the filing deadline by itself, so offer to,
+// in one prompt when both change. The filing and extension tasks follow the deadline; hand-dated tasks stay put.
 const DEADLINE_MMDD = { F1040_SCHC: '04-15', F1040: '04-15', S_CORP: '03-15', PARTNERSHIP: '03-15', C_CORP: '04-15' };
-export function changeTaxYear(project, v) {
-  const y = Number(v);
-  if (!y || y === Number(project.tax_year)) return Promise.resolve();
-  const mmdd = (project.filing_deadline && String(project.filing_deadline).slice(5, 10)) || DEADLINE_MMDD[project.filing_type];
+export const NO_DEADLINE_HINT = 'Fills in from the filing type and tax year. S-Corp election (Form 2553), amendments, formations and dissolutions have no automatic deadline, so enter it by hand.';
+export function changeReturn(project, patch) {
+  const y = Number(patch.tax_year || project.tax_year);
+  const type = patch.filing_type || project.filing_type;
+  const yearChanged = !!patch.tax_year && y !== Number(project.tax_year);
+  const typeChanged = !!patch.filing_type && type !== project.filing_type;
+  if (!yearChanged && !typeChanged) return Promise.resolve();
+  const upd = {};
+  if (yearChanged) upd.tax_year = y;
+  if (typeChanged) upd.filing_type = type;
+  const mmdd = typeChanged ? DEADLINE_MMDD[type] : ((project.filing_deadline && String(project.filing_deadline).slice(5, 10)) || DEADLINE_MMDD[type]);
   const newDeadline = mmdd ? (y + 1) + '-' + mmdd : '';
   const stale = newDeadline && project.filing_deadline !== newDeadline;
-  const p = updateProject(project, { tax_year: y }, 'tax year').catch(() => {});
+  const what = typeChanged && yearChanged ? 'filing type and tax year' : typeChanged ? 'filing type' : 'tax year';
+  const p = updateProject(project, upd, what).catch(() => {});
+  if (typeChanged && !mmdd) {
+    return p.then(async () => {
+      const v = await askText('Enter the filing deadline', {
+        message: label('FILING_TYPE', type) + ' has no automatic deadline. The deadline is ' + (project.filing_deadline ? project.filing_deadline + ', which belongs to the old type' : 'blank') + '. Enter the right one now, or cancel to do it later.',
+        inputType: 'date', defaultValue: '', ok: 'Save deadline', required: true,
+      });
+      if (v) return updateProject(project, { filing_deadline: v }, 'filing deadline').catch(() => {});
+    });
+  }
   if (!stale) return p;
   return p.then(() => {
-    const msg = 'Tax year is now ' + y + '.\n\nAlso move the filing deadline to ' + newDeadline
-      + (project.filing_deadline ? ' (it is ' + project.filing_deadline + ' now)' : '') + '?\n\nThis re-dates the tasks that follow the deadline. The project ID and the project start date stay as they are.';
+    const changed = (typeChanged ? 'Filing type is now ' + label('FILING_TYPE', type) : '') + (typeChanged && yearChanged ? ' and tax year ' : '') + (!typeChanged ? 'Tax year is now ' : '') + (yearChanged ? y : '') + '.';
+    const msg = changed + '\n\nAlso move the filing deadline to ' + newDeadline
+      + (project.filing_deadline ? ' (it is ' + project.filing_deadline + ' now)' : ' (it is blank now)') + '?\n\nThe extension tasks and the three filing tasks re-date from it. Any task you dated by hand stays as it is. The project ID and the project start date stay as they are.';
     if (window.confirm(msg)) return updateProject(project, { filing_deadline: newDeadline }, 'filing deadline').catch(() => {});
   });
 }
+export function changeTaxYear(project, v) { return changeReturn(project, { tax_year: v }); }
 
 function ProjectOverview({ project }) {
   const save = (field) => (v) => updateProject(project, { [field]: v }, field.replace(/_/g, ' ')).catch(() => {});
@@ -646,9 +666,9 @@ function ProjectOverview({ project }) {
   return (
     <>
       <FieldGroup title="Project">
-        <Field label="Filing type">{E('filing_type', { type: 'select', options: enumOptions('FILING_TYPE'), display: label('FILING_TYPE', project.filing_type) })}</Field>
+        <Field label="Filing type"><InlineEdit value={project.filing_type} type="select" options={enumOptions('FILING_TYPE')} display={label('FILING_TYPE', project.filing_type)} onSave={(v) => v && changeReturn(project, { filing_type: v })} /></Field>
         <Field label="Tax year"><InlineEdit value={project.tax_year} type="number" mono onSave={(v) => changeTaxYear(project, v)} /></Field>
-        <Field label="Filing deadline">{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
+        <Field label="Filing deadline" hint={NO_DEADLINE_HINT}>{E('filing_deadline', { type: 'date', mono: true, display: project.filing_deadline ? fmtDue(project.filing_deadline, true) : null })}</Field>
         <Field label="Project start">{E('project_start_date', { type: 'date', mono: true, display: project.project_start_date ? fmtDue(project.project_start_date, true) : null })}</Field>
         <Field label="States covered">{E('states_covered')}</Field>
         <Field label="Org ID"><span className="val mono">{project.org_id}</span></Field>
