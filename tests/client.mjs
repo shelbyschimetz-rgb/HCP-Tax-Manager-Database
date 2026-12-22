@@ -37,6 +37,18 @@ test('idle projects: amber at 45 days, brown at 60, skips complete/archived/deta
   assert.equal(idleInfo(p({ last_activity_at: '', stage_changed_at: '', created_at: '2026-12-20T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 0, 'then created date');
 });
 
+test('idle projects: a tax year that has not ended counts from Jan 1 after it', () => {
+  const cfg = { amber: 45, deep: 60 };
+  const p = (o) => ({ pipeline_status: 'DOC_GATHERING', last_activity_at: '2026-03-01T00:00:00Z', tax_year: 2026, ...o });
+  assert.equal(idleInfo(p({}), 'ACTIVE_PROJECT', cfg, '2026-12-22').level, 0, 'TY2026 in Dec 2026: not idle');
+  assert.equal(idleInfo(p({}), 'ACTIVE_PROJECT', cfg, '2027-02-14').level, 0, 'day 44 after Jan 1');
+  assert.equal(idleInfo(p({}), 'ACTIVE_PROJECT', cfg, '2027-02-15').level, 1, 'day 45 after Jan 1');
+  assert.equal(idleInfo(p({}), 'ACTIVE_PROJECT', cfg, '2027-03-02').level, 2, 'day 60');
+  assert.equal(idleInfo(p({ tax_year: 2027 }), 'ACTIVE_PROJECT', cfg, '2027-03-02').level, 0, 'TY2027 waits until 2028');
+  assert.equal(idleInfo(p({ last_activity_at: '2027-02-01T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, '2027-03-10').level, 0, 'later activity wins');
+  assert.equal(idleInfo(p({ tax_year: 2025 }), 'ACTIVE_PROJECT', cfg, '2026-12-22').level, 2, 'older years unchanged');
+});
+
 const rows = [
   { org_id: '3', business_name: 'Cedar', state: 'CO', lifecycle_status: 'ACTIVE_PROJECT', at_risk: false },
   { org_id: '1', business_name: 'alpha', state: 'CA', lifecycle_status: 'CLOSED_WON', at_risk: true },

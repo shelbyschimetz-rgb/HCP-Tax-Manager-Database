@@ -24,14 +24,21 @@ export function defaultTaxYear(iso) {
 /**
  * How long a project has been quiet. Returns null when it isn't expected to move
  * (Complete, archived, or the pro is Pending detach or Detach). Blocked projects count:
- * they need chasing. level 1 = at `cfg.amber` days, level 2 = at `cfg.deep` days.
+ * they need chasing. Tax years that haven't ended count from Jan 1 after them. level 1 = at `cfg.amber` days, level 2 = at `cfg.deep` days.
  */
 export function idleInfo(project, lifecycle, cfg, now) {
   if (!project || project.archived || project.pipeline_status === 'COMPLETE') return null;
   if (lifecycle === 'PENDING_DETACH' || lifecycle === 'DETACH') return null;
   const c = cfg || { amber: 45, deep: 60 };
-  const last = String(project.last_activity_at || project.stage_changed_at || project.created_at || '').slice(0, 10);
+  let last = String(project.last_activity_at || project.stage_changed_at || project.created_at || '').slice(0, 10);
   if (!last) return null;
+  // A return for a tax year that hasn't ended can't be prepared yet, so it isn't idle until the year is over:
+  // count from Jan 1 of the following year if that is later than the last activity.
+  const ty = Number(project.tax_year);
+  if (ty) {
+    const start = (ty + 1) + '-01-01';
+    if (start > last) last = start;
+  }
   const days = Math.floor((new Date((now || TODAY) + 'T12:00:00Z') - new Date(last + 'T12:00:00Z')) / 86400000);
   return { days, level: days >= c.deep ? 2 : days >= c.amber ? 1 : 0 };
 }

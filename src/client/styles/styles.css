@@ -438,15 +438,15 @@ a:hover { text-decoration: underline; }
 .pill.lc-ONBOARDED      { background: #E0E7FF; color: #3730A3; }
 .pill.lc-ADVISORY_ONLY  { background: var(--grey-200); color: var(--grey-700); }
 .pill.lc-PENDING_DETACH { background: var(--error-light); color: var(--error-dark); font-weight: 600; }
-.tbl tbody tr.detach-row td { background: #FDECEC; }
-.tbl tbody tr.detach-row:hover td { background: #FBDADA; }
+.tbl tbody tr.detach-row td { background: #FAD0D0; }
+.tbl tbody tr.detach-row:hover td { background: #F6BABA; }
 .tbl tbody tr.stale-1 td { background: #FFF1CC; }
 .tbl tbody tr.stale-1:hover td { background: #FFE8A8; }
-.tbl tbody tr.stale-2 td { background: #E6D2BF; }
-.tbl tbody tr.stale-2:hover td { background: #DCC3AC; }
-.tbl tbody tr.detach-row.stale-1 td, .tbl tbody tr.detach-row.stale-2 td { background: #FDECEC; }
+.tbl tbody tr.stale-2 td { background: #D6B38C; }
+.tbl tbody tr.stale-2:hover td { background: #CBA477; }
+.tbl tbody tr.detach-row.stale-1 td, .tbl tbody tr.detach-row.stale-2 td { background: #FAD0D0; }
 .pill.idle-1 { background: #F6D56F; color: #5C3D00; font-weight: 600; flex: none; }
-.pill.idle-2 { background: #7A4E2D; color: #fff; font-weight: 600; flex: none; }
+.pill.idle-2 { background: #6B4423; color: #fff; font-weight: 600; flex: none; }
 .pill.lc-DETACH         { background: var(--error-light); color: var(--error-dark); font-weight: 600; }
 .pill.lc-ACTIVE_PROJECT { background: var(--success-light); color: var(--success-dark); }
 

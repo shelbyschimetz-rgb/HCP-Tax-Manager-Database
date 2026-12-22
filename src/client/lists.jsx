@@ -465,14 +465,14 @@ export function ProjectsList() {
       </div>
       {!board && <div className="muted small" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FDECEC', border: '1px solid #F3B8B8' }} />
+          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FAD0D0', border: '1px solid #E58A8A' }} />
           Light red = the pro has a pending detach (a cancellation waiting for the advisor) or is detached.
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FFF1CC', border: '1px solid #EBCB78' }} />
           Amber = no activity in {staleCfg.amber}+ days.
-          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#E6D2BF', border: '1px solid #B58B66' }} />
-          Brown = {staleCfg.deep}+ days. Complete, archived and detached pros are left out.
+          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#D6B38C', border: '1px solid #9C6B3A' }} />
+          Brown = {staleCfg.deep}+ days. Left out: Complete, archived, detached pros, and tax years that haven't ended yet (they start counting on Jan 1 after).
         </span>
         <button className={'btn sm' + (idleOnly ? ' primary' : '')} onClick={() => setIdleOnly(!idleOnly)} title="Show only projects with no recent activity">
           {staleCount} stale{idleOnly ? ' · showing only these (click to show all)' : ''}
