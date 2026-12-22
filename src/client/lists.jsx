@@ -661,6 +661,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   async function submit() {
     setTried(true);
     if (!valid) return;
+    if ((startWarn || yearWarn) && !(await confirmDialog('Are you sure?', { message: [startWarn, yearWarn].filter(Boolean).join('\n\n'), ok: 'Yes, that is right' }))) return;
     setBusy(true);
     try {
       let dl = f.filing_deadline || autoDeadline;

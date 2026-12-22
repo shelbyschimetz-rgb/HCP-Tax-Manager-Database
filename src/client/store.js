@@ -175,7 +175,7 @@ export async function mutate({ label, what, action, payload, optimistic, apply, 
       const msg = e.code === 'CONFLICT' || e.code === 'VALIDATION' || e.code === 'FORBIDDEN' || !what
         ? e.message
         : `Couldn't save "${what}" — ${e.message}`;
-      toast('error', msg, e.code === 'CONFLICT' ? { label: 'Refresh', fn: refreshAll } : { label: 'Retry', fn: retry });
+      toast('error', msg, e.code === 'CONFLICT' ? { label: 'Refresh', fn: refreshAll } : { label: 'Retry', fn: () => retry().catch(() => {}) });
     }
     const err = new Error(e.message);
     err.code = e.code;
