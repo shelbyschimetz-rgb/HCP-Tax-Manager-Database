@@ -13,7 +13,7 @@ function proEditable_() {
 function projectEditable_() {
   return SCHEMA.Projects.cols.filter(function (c) {
   return ['project_id', 'org_id', 'row_version', 'created_at', 'created_by', 'updated_at', 'updated_by',
-    'archived', 'archived_at', 'archived_by', 'archive_reason', 'stage_changed_at', 'gate_opened_at'].indexOf(c) < 0;
+    'archived', 'archived_at', 'archived_by', 'archive_reason', 'stage_changed_at', 'gate_opened_at', 'last_activity_at'].indexOf(c) < 0;
   });
 }
 

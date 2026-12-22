@@ -17,7 +17,12 @@ function api(action, payload) {
     if (def.admin) Identity.requireAdmin(me);
     payload = payload || {};
     var data = def.mutate
-      ? Locks.withLock(function () { return def.fn(payload, me); })
+      ? Locks.withLock(function () {
+        var tgt = def.admin ? null : Activity.target(action, payload); // which project this touches, before a delete removes it
+        var out = def.fn(payload, me);
+        Activity.record(tgt, out);
+        return out;
+      })
       : def.fn(payload, me);
     return { ok: true, data: data, ms: Date.now() - started };
   } catch (e) {
@@ -149,6 +154,8 @@ var API_ACTIONS = {
   filingDatesPreview: ADMIN_R(function () { return FilingDates.plan(); }),
   filingDatesApply: ADMIN_M(function () { return FilingDates.run(); }),
   filingDatesUndo: ADMIN_M(function () { return FilingDates.undo(); }),
+  activityPreview: ADMIN_R(function () { return { projects: Object.keys(Activity.plan()).length }; }),
+  activityBackfill: ADMIN_M(function () { return Activity.backfill(); }),
   restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
   restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
   restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
@@ -252,6 +259,7 @@ var Boot = {
       team: Identity.roster(),
       pros: pros,
       projects: projects,
+      stale: Activity.config(),
       myTasks: myTasks,
       snoozed_mine: tasks.filter(function (t) {
         return t.assignee_email === me.email && Snooze.isSnoozed(t) && projBy[t.entity_id] && !projBy[t.entity_id].archived;
@@ -396,6 +404,7 @@ var Boot = {
       start_fix: StartFix.status(),
       hold_years: Release.holdYears().join(', '),
       filing_dates: FilingDates.status(),
+      activity: Activity.status(),
       restore: Restore.status(),
       digest: Digest.status(),
       churn: (function () {
@@ -438,6 +447,7 @@ var Boot = {
       if (yrs.some(function (y) { return !/^\d{4}$/.test(y); })) throw new AppError('Tax years look like 2026, separated by commas.', 'VALIDATION');
       setProp_(PROP.DAILY_HOLD_YEARS, yrs.join(','));
     }
+    if ('stale_days' in s) Activity.setDays(s.stale_days);
     if ('game_enabled' in s) setProp_(PROP.GAME_ENABLED, s.game_enabled ? 'true' : 'false');
     ['game_start', 'game_end'].forEach(function (k) {
       if (!(k in s)) return;

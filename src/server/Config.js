@@ -47,6 +47,8 @@ var PROP = {
   DAILY_HOLD_YEARS: 'DAILY_HOLD_YEARS',
   LAST_RESTORE: 'LAST_RESTORE',
   LAST_FILINGDATES: 'LAST_FILINGDATES',
+  STALE_DAYS: 'STALE_DAYS',
+  ACTIVITY_BACKFILL: 'ACTIVITY_BACKFILL',
 };
 
 var DEFAULTS = {
@@ -92,7 +94,7 @@ var SCHEMA = {
       'filing_deadline', 'project_start_date', 'efile_date', 'extension_needed', 'extension_filed',
       'tax_advisor_email', 'tax_preparer_email', 'peer_reviewer_email', 'os_email', 'es_email',
       'complexity', 'states_covered', 'tax_risk_level', 'books_status', 'billing_kind', 'add_ons',
-      'stage_changed_at', 'source_ref', 'gate_opened_at', 'doc_request_sent_at',
+      'stage_changed_at', 'source_ref', 'gate_opened_at', 'doc_request_sent_at', 'last_activity_at',
     ].concat(ARCHIVE_COLS, AUDIT_COLS),
     types: { tax_year: 'n', extension_needed: 'b', extension_filed: 'b', archived: 'b', row_version: 'n' },
   },

@@ -246,7 +246,7 @@ var Db = (function () {
    * reset of thousands of tasks takes seconds instead of minutes. No version
    * check; every changed row still bumps row_version and gets stamped.
    */
-  function updateMany(table, patches) {
+  function updateMany(table, patches, opts) {
     var schema = SCHEMA[table];
     var t = load(table);
     var keys = Object.keys(patches).filter(function (k) { return t.index[k] != null; });
@@ -270,7 +270,7 @@ var Db = (function () {
         if (p === schema.key || p === '__row' || p === 'row_version') continue;
         if (schema.cols.indexOf(p) >= 0) next[p] = patch[p];
       }
-      if (versioned) next.row_version = Number(cur.row_version || 1) + 1;
+      if (versioned) next.row_version = Number(cur.row_version || 1) + (opts && opts.system ? 0 : 1);
       stamp(table, next, false);
       next.__extra = raw[cur.__row - minRow];
       raw[cur.__row - minRow] = rowArray(t, schema, next);
