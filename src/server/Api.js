@@ -156,8 +156,8 @@ var API_ACTIONS = {
   filingDatesUndo: ADMIN_M(function () { return FilingDates.undo(); }),
   activityPreview: ADMIN_R(function () { return { projects: Object.keys(Activity.plan()).length }; }),
   activityBackfill: ADMIN_M(function () { return Activity.backfill(); }),
-  restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode); }),
-  restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode); }),
+  restorePreview: ADMIN_R(function (p) { return Restore.plan(p.mode, p.year); }),
+  restoreApply: ADMIN_M(function (p) { return Restore.run(p.mode, p.year); }),
   restoreUndo: ADMIN_M(function () { return Restore.undo(); }),
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
@@ -240,6 +240,7 @@ var Boot = {
       if (t.assignee_email !== me.email) return false;
       if (Release.held(t, taskBy)) return false; // waiting on the step before it
       if (holdYears.length && Release.heldByYear(t, projBy[t.entity_id], holdYears)) return false; // later steps of a held tax year
+      if (Release.notYet(t, projBy[t.entity_id])) return false; // later step, project hasn't reached it and it isn't near its date
       if (Snooze.isSnoozed(t)) return false; // snoozed until its date
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;
       if (t.status === 'SKIPPED') return false;

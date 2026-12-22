@@ -52,6 +52,27 @@ var Release = (function () {
     return true;
   }
 
+  var NEAR_DAYS = 14;
+
+  /**
+   * A dated later step (extension, filing) stays out of the daily lists until its project has reached that
+   * stage, or the task's own date is within two weeks (or past). Document gathering is always on the lists.
+   * Steps that were released by the step before them are handled by held(); a Blocked project keeps everything.
+   */
+  function notYet(t, rec) {
+    if (!t || !rec || t.entity_type !== 'PROJECT' || OPEN_TASK.indexOf(t.status) < 0) return false;
+    if (t.section === 'DOC_GATHERING' || t.due_anchor === ANCHOR) return false;
+    var seq = ENUMS.PIPELINE_SEQUENCE;
+    var stage = seq.indexOf(rec.pipeline_status);
+    if (stage < 0) return false;
+    var secStage = seq.indexOf(SECTION_STAGE[t.section]);
+    // Extension steps follow their own dates, not the stage.
+    if (secStage < 0 || (t.section !== 'EXTENSION' && secStage <= stage)) return false;
+    var due = String(t.due_date || '').slice(0, 10);
+    if (due && due <= addDays_(todayIso_(), NEAR_DAYS)) return false;
+    return true;
+  }
+
   /** What would leave the daily lists: counts by section and by person, for the open tasks assigned to someone. */
   function holdPreview(years) {
     var projects = {};
@@ -230,5 +251,5 @@ var Release = (function () {
     return { last: last };
   }
 
-  return { held: held, holdYears: holdYears, heldByYear: heldByYear, holdPreview: holdPreview, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
+  return { held: held, holdYears: holdYears, heldByYear: heldByYear, notYet: notYet, holdPreview: holdPreview, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
 })();
