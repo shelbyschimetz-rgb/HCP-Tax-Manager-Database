@@ -560,7 +560,7 @@ export function NewProModal({ onClose, onCreated }) {
   async function submit() {
     setTried(true);
     if (!valid) return;
-    if (startWarn && !(await confirmDialog('Check the project start', { message: startWarn + ' The start date should normally be today, the day you create the project.', ok: 'Use this date anyway' }))) return;
+    if ((startWarn || yearWarn) && !(await confirmDialog('Are you sure?', { message: [startWarn, yearWarn].filter(Boolean).join('\n\n'), ok: 'Yes, that is right' }))) return;
     setBusy(true);
     try {
       const fields = { ...f, org_id: f.org_id.trim(), state: f.state.toUpperCase() };
@@ -621,9 +621,13 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   const selected = pros.find((p) => p.org_id === f.org_id);
   const valid = selected && f.filing_type && Number(f.tax_year) > 2000;
   const [tried, setTried] = React.useState(false);
-  const startMs = Date.parse((f.project_start_date || '') + 'T00:00:00');
-  const startWarn = !(startMs > 0) ? '' : startMs < Date.parse(today() + 'T00:00:00') - 30 * 864e5 ? 'This is more than 30 days ago. Is it a typo? Early tasks will show as overdue.'
-    : f.project_start_date < f.tax_year + '-01-01' ? 'This is before the tax year starts. Is it a typo?' : '';
+  // Project start is always the day the project is created, so anything else is worth a second look.
+  const startWarn = f.project_start_date && f.project_start_date !== today()
+    ? 'Project start is always today, the day the project is created. Is ' + f.project_start_date + ' really right?' : '';
+  const thisYear = Number(today().slice(0, 4));
+  const ty = Number(f.tax_year);
+  const yearWarn = ty > 2000 && (ty > thisYear || ty < thisYear - 1)
+    ? 'Tax year ' + ty + ' is unusual: it is normally ' + (thisYear - 1) + ' or ' + thisYear + '. Are you sure that is right?' : '';
   const projErr = !selected ? 'Pick the pro this return is for.' : !(Number(f.tax_year) > 2000) ? 'Enter a 4-digit tax year.' : '';
   async function submit() {
     setTried(true);
@@ -666,7 +670,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
         <div className="wiz-field"><label className="lbl">Filing type *</label>
           <select className="tm-input" value={f.filing_type} onChange={set('filing_type')}>{enumOptions('FILING_TYPE').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         </div>
-        <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} /></div>
+        <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} />{yearWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{yearWarn}</span>}</div>
       </div>
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year.</span></div>
