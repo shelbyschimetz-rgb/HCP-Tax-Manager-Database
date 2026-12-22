@@ -351,13 +351,16 @@ function riskLevel(r) {
   return r.complexity === 'HIGH' ? 'High' : r.complexity === 'MED' ? 'Medium' : r.complexity === 'LOW' ? 'Low' : '';
 }
 
-function projColumns(personName) {
+function projColumns(personName, prosBy) {
   return [
     {
       key: 'project_id', label: 'Project', pinned: true, width: 240, sortVal: (r) => r.business_name, text: (r) => r.business_name + ' ' + r.project_id,
       render: (r) => (
         <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
+            {prosBy && (prosBy[r.org_id] === 'PENDING_DETACH' || prosBy[r.org_id] === 'DETACH') && <Pill kind="lifecycle" value={prosBy[r.org_id]} />}
+          </span>
           <span className="cell-id" style={{ fontSize: 11 }}>{label('FILING_TYPE', r.filing_type)} · TY{r.tax_year} · {r.org_id}</span>
         </span>
       ),
@@ -399,7 +402,7 @@ export function ProjectsList() {
   const me = useStore((s) => s.user.email);
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
-  const columns = React.useMemo(() => projColumns(personName), [personName]);
+  const columns = React.useMemo(() => projColumns(personName, prosBy), [personName, prosBy]);
   const [st, setSt, route] = useListState({ sort: { col: 'filing_deadline', dir: 'asc' }, group: 'pipeline_status' });
   const openRecord = useOpenRecord();
   const [modal, setModal] = React.useState(null);
@@ -451,6 +454,10 @@ export function ProjectsList() {
         <button className={'view-tab' + (board ? ' active' : '')} onClick={() => patchRoute({ tab: 'board' }, { replace: true })}><Icon name="kanban" size={14} /> Board</button>
         <button className="view-tab" disabled><Icon name="calendar" size={14} /> Calendar <span className="badge">soon</span></button>
       </div>
+      {!board && <div className="muted small" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FDECEC', border: '1px solid #F3B8B8' }} />
+        Light red = the pro has a pending detach (a cancellation waiting for the advisor) or is detached.
+      </div>}
       <ListToolbar kind="projects" savedViews={SAVED} activeView={savedView} onView={onView} st={st} setSt={setSt} columns={columns} total={result.count} />
       {board
         ? <Kanban rows={result.flat} onOpen={(r) => openRecord('project', r.project_id)} onAdd={(stage) => setModal({ kind: 'new', stage })} />
