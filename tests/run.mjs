@@ -385,8 +385,10 @@ test('my tasks + progress in bootstrap', () => {
   const { tasks, project } = gas.call('createProject', { fields: { org_id: '7', filing_type: 'S_CORP', tax_year: 2025, tax_preparer_email: PREP } });
   const mine = tasks.filter(t => t.assignee_email === PREP);
   gas.call('setTaskStatus', { task_id: mine[0].task_id, status: 'DONE' }, PREP);
+  gas.ctx.Db.update('Projects', project.project_id, { pipeline_status: 'QA' }, null, { system: true });
   const boot = gas.call('bootstrap', {}, PREP);
-  assert.equal(boot.myTasks.length, mine.length);
+  assert.equal(boot.myTasks.length, mine.filter(t => !gas.ctx.Release.notYet(gas.ctx.Db.get('Tasks', t.task_id), gas.ctx.Db.get('Projects', project.project_id))).length, 'later dated steps wait until near or reached');
+  assert.ok(boot.myTasks.length > 0 && boot.myTasks.length < mine.length);
   assert.ok(boot.myTasks.every(t => t.biz === 'Seven' && t.project_id === project.project_id));
   const proj = boot.projects.find(p => p.project_id === project.project_id);
   assert.equal(proj.progress, Math.round(100 / 25));
@@ -1767,6 +1769,42 @@ test('last activity: people reset the clock, bulk cards do not, pro notes touch 
   assert.ok(res.projects >= 1);
   assert.ok(at(a) && at(a) < '2999', 'backfilled');
   assert.throws(() => { gas.call('activityBackfill', {}); });
+});
+
+test('stage rule: later dated steps stay off My Tasks until the project reaches them or their date is near; restore can be limited to a year', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8701', business_name: 'Stage Co', assigned_advisor_email: ADV_A } });
+  const p = gas.call('createProject', { fields: { org_id: '8701', filing_type: 'F1040', tax_year: YR, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const tasks = () => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const filing = tasks().find(t => t.title === 'E-file return');
+  const ext = tasks().find(t => /File extension/i.test(t.title));
+  const dg = tasks().find(t => t.section === 'DOC_GATHERING' && !t.blocked_by);
+  const today = gas.ctx.todayIso_();
+  const set = (t, d) => gas.ctx.Db.update('Tasks', t.task_id, { assignee_email: PREP, due_date: d });
+  set(filing, gas.ctx.addDays_(today, 90)); set(ext, gas.ctx.addDays_(today, 90)); set(dg, gas.ctx.addDays_(today, 5));
+  const mine = () => asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  let m = mine();
+  assert.ok(m.includes(dg.task_id), 'doc gathering shows');
+  assert.ok(!m.includes(filing.task_id), 'filing 90 days out stays in the project');
+  assert.ok(!m.includes(ext.task_id), 'extension 90 days out stays in the project');
+  set(filing, gas.ctx.addDays_(today, 10));
+  assert.ok(mine().includes(filing.task_id), 'filing within two weeks shows');
+  set(filing, gas.ctx.addDays_(today, 90));
+  const cur = gas.ctx.Db.get('Projects', p.project_id);
+  gas.call('updateProject', { project_id: p.project_id, patch: { pipeline_status: 'FILING_DELIVERY' }, row_version: cur.row_version });
+  assert.ok(mine().includes(filing.task_id), 'shows once the project reaches filing');
+  // restore limited to one year
+  gas.call('createPro', { fields: { org_id: '8702', business_name: 'Empty Co', assigned_advisor_email: ADV_A } });
+  const a = gas.call('createProject', { fields: { org_id: '8702', filing_type: 'F1040', tax_year: YR } }).project;
+  const b = gas.call('createProject', { fields: { org_id: '8702', filing_type: 'F1040', tax_year: YR - 1 } }).project;
+  [a, b].forEach(x => gas.ctx.Db.removeMany('Tasks', gas.ctx.Db.where('Tasks', t => t.entity_id === x.project_id).map(t => t.task_id)));
+  const all = gas.call('restorePreview', {});
+  const one = gas.call('restorePreview', { mode: 'TODAY', year: String(YR) });
+  assert.ok(all.totals.projects >= 2 && one.totals.projects === 1 && one.rows[0].project_id === a.project_id);
+  assert.equal(gas.raw('restorePreview', { year: '26' }).code, 'VALIDATION');
+  gas.call('restoreApply', { mode: 'TODAY', year: String(YR) });
+  assert.ok(gas.ctx.Db.where('Tasks', t => t.entity_id === a.project_id).length > 0);
+  assert.equal(gas.ctx.Db.where('Tasks', t => t.entity_id === b.project_id).length, 0, 'other year untouched');
 });
 
 /* ------------------------------------------------------------------ */

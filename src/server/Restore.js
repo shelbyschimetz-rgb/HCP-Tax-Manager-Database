@@ -20,7 +20,7 @@ var Restore = (function () {
     return o;
   }
 
-  function candidates_(mode) {
+  function candidates_(mode, year) {
     var pros = {};
     Db.list('Pros').forEach(function (p) { pros[p.org_id] = p; });
     var tasks = Db.list('Tasks');
@@ -33,6 +33,7 @@ var Restore = (function () {
     Db.list('Projects').forEach(function (p) {
       if (p.archived === true || String(p.archived).toUpperCase() === 'TRUE') return;
       if (STAGES.indexOf(p.pipeline_status) < 0) return;
+      if (year && String(p.tax_year) !== year) return;
       var mine = by[p.project_id] || [];
       var openDoc = mine.some(function (t) { return t.section === 'DOC_GATHERING' && OPEN.indexOf(t.status) >= 0; });
       if (openDoc) return;
@@ -43,9 +44,16 @@ var Restore = (function () {
     return out;
   }
 
-  function plan(mode) {
+  function year_(y) {
+    y = String(y == null ? '' : y).trim();
+    if (y && !/^\d{4}$/.test(y)) throw new AppError('Tax year looks like 2026, or leave it empty for every year.', 'VALIDATION');
+    return y;
+  }
+
+  function plan(mode, year) {
     mode = mode === 'PROJECT_START' ? 'PROJECT_START' : 'TODAY';
-    var c = candidates_(mode);
+    year = year_(year);
+    var c = candidates_(mode, year);
     var total = 0;
     var rows = c.map(function (x) {
       total += x.rows.length;
@@ -60,13 +68,14 @@ var Restore = (function () {
     return {
       totals: { projects: rows.length, tasks: total, waiting: rows.reduce(function (n, r) { return n + r.waiting; }, 0), empty_projects: rows.filter(function (r) { return !r.has_tasks; }).length,
         overdue: rows.reduce(function (n, r) { return n + r.overdue; }, 0) },
-      rows: rows.slice(0, 600), today: todayIso_(), mode: mode,
+      rows: rows.slice(0, 600), today: todayIso_(), mode: mode, year: year,
     };
   }
 
-  function run(mode) {
+  function run(mode, year) {
     mode = mode === 'PROJECT_START' ? 'PROJECT_START' : 'TODAY';
-    var c = candidates_(mode);
+    year = year_(year);
+    var c = candidates_(mode, year);
     var ranAt = nowIso_();
     var ids = [];
     var count = 0;
@@ -76,9 +85,9 @@ var Restore = (function () {
       if (made.length) ids.push(x.project.project_id);
     });
     var text = ids.join(',');
-    setProp_(PROP.LAST_RESTORE, JSON.stringify({ mode: mode, ran_at: ranAt, by: Identity.currentEmail(), projects: ids.length, tasks: count, ids: text.length < 8000 ? ids : [] }));
+    setProp_(PROP.LAST_RESTORE, JSON.stringify({ mode: mode, year: year, ran_at: ranAt, by: Identity.currentEmail(), projects: ids.length, tasks: count, ids: text.length < 8000 ? ids : [] }));
     if (text.length >= 8000) setProp_(PROP.LAST_RESTORE + '_IDS', text);
-    return { ran_at: ranAt, projects: ids.length, tasks: count, mode: mode };
+    return { ran_at: ranAt, projects: ids.length, tasks: count, mode: mode, year: year };
   }
 
   /** Remove what the last restore added, if it is still untouched (not started). */

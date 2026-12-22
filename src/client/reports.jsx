@@ -516,15 +516,16 @@ function RestoreCard({ s }) {
   const [done, setDone] = React.useState(null);
   const [busy, setBusy] = React.useState('');
   const [mode, setMode] = React.useState('TODAY');
+  const [year, setYear] = React.useState('');
   async function preview(m) {
     setBusy('preview'); setDone(null);
-    try { setPlan(await api('restorePreview', { mode: m || mode })); } catch (e) { toast('error', e.message); }
+    try { setPlan(await api('restorePreview', { mode: m || mode, year: year.trim() })); } catch (e) { toast('error', e.message); }
     setBusy('');
   }
   async function apply() {
     setBusy('run');
     try {
-      const r = await mutate({ label: 'restore tasks', what: 'restore tasks', action: 'restoreApply', payload: { mode } });
+      const r = await mutate({ label: 'restore tasks', what: 'restore tasks', action: 'restoreApply', payload: { mode, year: year.trim() } });
       setDone({ kind: 'run', ...r }); setPlan(null); refreshAll();
     } catch (e) { /* toast */ }
     setBusy('');
@@ -542,12 +543,17 @@ function RestoreCard({ s }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Bring back document gathering tasks</h3>
-      <p className="muted small">Finds projects in Doc gathering or In queue that have no open document gathering task and adds the tasks they are missing from the current templates. Steps a project already has are left alone. Later steps come back waiting on the step before, so you see them in the project but not in My Tasks, the daily email or overdue counts. Nothing changes until you apply.</p>
+      <p className="muted small">Finds projects in Doc gathering or In queue that have no open document gathering task and adds the tasks they are missing from the current templates. Steps a project already has are left alone. Later steps come back waiting on the step before, so you see them in the project but not in My Tasks, the daily email or overdue counts. Type a tax year to limit it to that year. Nothing changes until you apply.</p>
       <div className="small" style={{ marginBottom: 8 }}>
         <strong>Date the restored tasks from:</strong>{' '}
         <label style={{ marginRight: 12 }}><input type="radio" checked={mode === 'TODAY'} onChange={() => { setMode('TODAY'); setPlan(null); }} /> the day I apply (recommended)</label>
         <label><input type="radio" checked={mode === 'PROJECT_START'} onChange={() => { setMode('PROJECT_START'); setPlan(null); }} /> the project start date</label>
         <div className="muted">Deadline and e-file tasks keep their real dates either way.</div>
+      </div>
+      <div className="small" style={{ marginBottom: 8 }}>
+        <strong>Only this tax year:</strong>{' '}
+        <input className="tm-input mono" style={{ maxWidth: 100 }} value={year} onChange={(e) => { setYear(e.target.value); setPlan(null); }} placeholder="2026" />
+        <span className="muted"> Leave empty for every year.</span>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" disabled={!!busy} onClick={() => preview()}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
