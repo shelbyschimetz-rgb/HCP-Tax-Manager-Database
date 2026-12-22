@@ -5,7 +5,7 @@ import { useStore, api, mutate, mergePro, mergeTasks, updatePro, updateProject, 
 import { navigate } from './router.js';
 import { openRecord } from './nav.js';
 import { PeopleSelect } from './lists.jsx';
-import { label, readFileBase64, relTime, today, fmtDue, cx, safeUrl } from './util.js';
+import { label, readFileBase64, relTime, today, defaultTaxYear, fmtDue, cx, safeUrl } from './util.js';
 
 const STAGES = [
   { id: 'A', label: 'Pre-IAC setup', steps: [
@@ -433,7 +433,7 @@ function ProjectsStep({ pro, complexity }) {
   const projects = useStore((s) => s.projects);
   const mine = projects.filter((p) => p.org_id === pro.org_id && !p.archived);
   const defaultType = pro.entity_type === 'SOLE_PROP_SCHED_C' ? 'F1040_SCHC' : ['S_CORP', 'PARTNERSHIP', 'C_CORP'].includes(pro.entity_type) ? pro.entity_type : 'F1040_SCHC';
-  const [rows, setRows] = React.useState([{ filing_type: defaultType, tax_year: String(Number(today().slice(0, 4)) - 1) }]);
+  const [rows, setRows] = React.useState([{ filing_type: defaultType, tax_year: String(defaultTaxYear()) }]);
   const [busy, setBusy] = React.useState(false);
   async function create() {
     setBusy(true);

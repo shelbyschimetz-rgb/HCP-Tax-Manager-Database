@@ -1,9 +1,9 @@
 /* Pros list, Projects list (table + Kanban), list toolbar, create/import dialogs. */
 import React from 'react';
-import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, enumOptions, Person } from './ui.jsx';
+import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, confirmDialog, enumOptions, Person } from './ui.jsx';
 import { useStore, savePrefs, createPro, createProject, updateProject, toast, refreshAll, api } from './store.js';
 import { useRoute, patchRoute } from './router.js';
-import { label, dueClass, fmtDue, today, readFileText, cx } from './util.js';
+import { label, dueClass, fmtDue, today, defaultTaxYear, readFileText, cx } from './util.js';
 import { useOpenRecord, setListOrder } from './nav.js';
 import { applyListOps } from './listops.js';
 
@@ -560,6 +560,7 @@ export function NewProModal({ onClose, onCreated }) {
   async function submit() {
     setTried(true);
     if (!valid) return;
+    if ((startWarn || yearWarn) && !(await confirmDialog('Are you sure?', { message: [startWarn, yearWarn].filter(Boolean).join('\n\n'), ok: 'Yes, that is right' }))) return;
     setBusy(true);
     try {
       const fields = { ...f, org_id: f.org_id.trim(), state: f.state.toUpperCase() };
@@ -609,7 +610,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   const pro0 = orgId ? pros.find((p) => p.org_id === orgId) : null;
   const defaultType = pro0 && pro0.entity_type === 'SOLE_PROP_SCHED_C' ? 'F1040_SCHC' : pro0 && ['S_CORP', 'PARTNERSHIP', 'C_CORP'].includes(pro0.entity_type) ? pro0.entity_type : 'F1040_SCHC';
   const [f, setF] = React.useState({
-    org_id: orgId || '', filing_type: defaultType, tax_year: String(Number(today().slice(0, 4)) - 1), filing_deadline: '',
+    org_id: orgId || '', filing_type: defaultType, tax_year: String(defaultTaxYear()), filing_deadline: '',
     project_start_date: today(), pipeline_status: stage || 'IN_QUEUE', tax_preparer_email: '', peer_reviewer_email: '', complexity: 'MED',
   });
   const [q, setQ] = React.useState(pro0 ? pro0.business_name : '');
@@ -620,6 +621,13 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   const selected = pros.find((p) => p.org_id === f.org_id);
   const valid = selected && f.filing_type && Number(f.tax_year) > 2000;
   const [tried, setTried] = React.useState(false);
+  // Project start is always the day the project is created, so anything else is worth a second look.
+  const startWarn = f.project_start_date && f.project_start_date !== today()
+    ? 'Project start is always today, the day the project is created. Is ' + f.project_start_date + ' really right?' : '';
+  const thisYear = Number(today().slice(0, 4));
+  const ty = Number(f.tax_year);
+  const yearWarn = ty > 2000 && (ty > thisYear || ty < thisYear - 1)
+    ? 'Tax year ' + ty + ' is unusual: it is normally ' + (thisYear - 1) + ' or ' + thisYear + '. Are you sure that is right?' : '';
   const projErr = !selected ? 'Pick the pro this return is for.' : !(Number(f.tax_year) > 2000) ? 'Enter a 4-digit tax year.' : '';
   async function submit() {
     setTried(true);
@@ -670,11 +678,11 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
         <div className="wiz-field"><label className="lbl">Filing type *</label>
           <select className="tm-input" value={f.filing_type} onChange={set('filing_type')}>{enumOptions('FILING_TYPE').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         </div>
-        <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} /></div>
+        <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} />{yearWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{yearWarn}</span>}</div>
       </div>
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year. S-Corp election (Form 2553) has none: enter it by hand.</span></div>
-        <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Anchors template due dates.</span></div>
+        <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Always today: the day the project is created. Not the start of the tax year. Document gathering and the extension decision are dated from it.</span>{startWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{startWarn}</span>}</div>
       </div>
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Preparer</label><PeopleSelect value={f.tax_preparer_email} onChange={set('tax_preparer_email')} roles={['PREPARER', 'ADVISOR']} /></div>
