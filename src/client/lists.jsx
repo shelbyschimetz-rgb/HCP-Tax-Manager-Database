@@ -1,6 +1,6 @@
 /* Pros list, Projects list (table + Kanban), list toolbar, create/import dialogs. */
 import React from 'react';
-import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, enumOptions, Person } from './ui.jsx';
+import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, confirmDialog, enumOptions, Person } from './ui.jsx';
 import { useStore, savePrefs, createPro, createProject, updateProject, toast, refreshAll, api } from './store.js';
 import { useRoute, patchRoute } from './router.js';
 import { label, dueClass, fmtDue, today, readFileText, cx } from './util.js';
@@ -560,6 +560,7 @@ export function NewProModal({ onClose, onCreated }) {
   async function submit() {
     setTried(true);
     if (!valid) return;
+    if (startWarn && !(await confirmDialog('Check the project start', { message: startWarn + ' The start date should normally be today, the day you create the project.', ok: 'Use this date anyway' }))) return;
     setBusy(true);
     try {
       const fields = { ...f, org_id: f.org_id.trim(), state: f.state.toUpperCase() };
@@ -620,6 +621,9 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   const selected = pros.find((p) => p.org_id === f.org_id);
   const valid = selected && f.filing_type && Number(f.tax_year) > 2000;
   const [tried, setTried] = React.useState(false);
+  const startMs = Date.parse((f.project_start_date || '') + 'T00:00:00');
+  const startWarn = !(startMs > 0) ? '' : startMs < Date.parse(today() + 'T00:00:00') - 30 * 864e5 ? 'This is more than 30 days ago. Is it a typo? Early tasks will show as overdue.'
+    : f.project_start_date < f.tax_year + '-01-01' ? 'This is before the tax year starts. Is it a typo?' : '';
   const projErr = !selected ? 'Pick the pro this return is for.' : !(Number(f.tax_year) > 2000) ? 'Enter a 4-digit tax year.' : '';
   async function submit() {
     setTried(true);
@@ -666,7 +670,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
       </div>
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year.</span></div>
-        <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Anchors template due dates.</span></div>
+        <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Always today: the day the project is created. Not the start of the tax year. Document gathering and the extension decision are dated from it.</span>{startWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{startWarn}</span>}</div>
       </div>
       <div className="wiz-row">
         <div className="wiz-field"><label className="lbl">Preparer</label><PeopleSelect value={f.tax_preparer_email} onChange={set('tax_preparer_email')} roles={['PREPARER', 'ADVISOR']} /></div>
