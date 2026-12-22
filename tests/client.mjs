@@ -223,6 +223,19 @@ test('waiting badge: only release-order tasks with an open earlier step', () => 
   assert.equal(isWaiting(all[1], all), false);
 });
 
+test('New pro form: submit only uses names it declares (a stray startWarn/yearWarn made Create pro do nothing, silently)', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/client/lists.jsx', import.meta.url), 'utf8');
+  const a = src.indexOf('export function NewProModal');
+  const b = src.indexOf('export function NewProjectModal');
+  assert.ok(a > 0 && b > a);
+  const body = src.slice(a, b);
+  for (const name of ['startWarn', 'yearWarn']) {
+    if (new RegExp('\\b' + name + '\\b').test(body)) assert.ok(new RegExp('(const|let|var) ' + name + '\\b').test(body), name + ' is used in NewProModal but never declared');
+  }
+  assert.ok(/catch \(e\) \{[^}]*toast\('error'/s.test(body), 'a failure other than a server error must show a message');
+});
+
 let failed = 0;
 for (const t of tests) {
   try { await t.fn(); console.log('  ✓ ' + t.name); } catch (e) { failed++; console.log('  ✗ ' + t.name + '\n    ' + String(e.stack || e).split('\n').slice(0, 5).join('\n    ')); }
