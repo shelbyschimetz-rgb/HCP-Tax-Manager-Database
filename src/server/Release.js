@@ -66,7 +66,8 @@ var Release = (function () {
     var stage = seq.indexOf(rec.pipeline_status);
     if (stage < 0) return false;
     var secStage = seq.indexOf(SECTION_STAGE[t.section]);
-    if (secStage < 0 || secStage <= stage) return false;
+    // Extension steps follow their own dates, not the stage.
+    if (secStage < 0 || (t.section !== 'EXTENSION' && secStage <= stage)) return false;
     var due = String(t.due_date || '').slice(0, 10);
     if (due && due <= addDays_(todayIso_(), NEAR_DAYS)) return false;
     return true;

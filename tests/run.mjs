@@ -1787,6 +1787,9 @@ test('stage rule: later dated steps stay off My Tasks until the project reaches 
   assert.ok(m.includes(dg.task_id), 'doc gathering shows');
   assert.ok(!m.includes(filing.task_id), 'filing 90 days out stays in the project');
   assert.ok(!m.includes(ext.task_id), 'extension 90 days out stays in the project');
+  set(ext, gas.ctx.addDays_(today, 10));
+  assert.ok(mine().includes(ext.task_id), 'extension within two weeks shows');
+  set(ext, gas.ctx.addDays_(today, 90));
   set(filing, gas.ctx.addDays_(today, 10));
   assert.ok(mine().includes(filing.task_id), 'filing within two weeks shows');
   set(filing, gas.ctx.addDays_(today, 90));
