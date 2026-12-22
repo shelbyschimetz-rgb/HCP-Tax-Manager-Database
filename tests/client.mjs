@@ -6,10 +6,19 @@ import assert from 'node:assert/strict';
 import { applyListOps } from '../src/client/listops.js';
 import { parse, format } from '../src/client/router.js';
 import * as store from '../src/client/store.js';
-import { churnPlanCSV, isWaiting } from '../src/client/util.js';
+import { churnPlanCSV, isWaiting, defaultTaxYear } from '../src/client/util.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
+
+test('default tax year: last year through Oct 31, this year from Nov 1', () => {
+  assert.equal(defaultTaxYear('2026-01-01'), 2025);
+  assert.equal(defaultTaxYear('2026-06-15'), 2025);
+  assert.equal(defaultTaxYear('2026-10-31'), 2025);
+  assert.equal(defaultTaxYear('2026-11-01'), 2026);
+  assert.equal(defaultTaxYear('2026-12-31'), 2026);
+  assert.equal(defaultTaxYear('2027-01-01'), 2026);
+});
 
 const rows = [
   { org_id: '3', business_name: 'Cedar', state: 'CO', lifecycle_status: 'ACTIVE_PROJECT', at_risk: false },

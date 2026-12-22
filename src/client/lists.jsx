@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, confirmDialog, enumOptions, Person } from './ui.jsx';
 import { useStore, savePrefs, createPro, createProject, updateProject, toast, refreshAll, api } from './store.js';
 import { useRoute, patchRoute } from './router.js';
-import { label, dueClass, fmtDue, today, readFileText, cx } from './util.js';
+import { label, dueClass, fmtDue, today, defaultTaxYear, readFileText, cx } from './util.js';
 import { useOpenRecord, setListOrder } from './nav.js';
 import { applyListOps } from './listops.js';
 
@@ -610,7 +610,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
   const pro0 = orgId ? pros.find((p) => p.org_id === orgId) : null;
   const defaultType = pro0 && pro0.entity_type === 'SOLE_PROP_SCHED_C' ? 'F1040_SCHC' : pro0 && ['S_CORP', 'PARTNERSHIP', 'C_CORP'].includes(pro0.entity_type) ? pro0.entity_type : 'F1040_SCHC';
   const [f, setF] = React.useState({
-    org_id: orgId || '', filing_type: defaultType, tax_year: String(Number(today().slice(0, 4)) - 1), filing_deadline: '',
+    org_id: orgId || '', filing_type: defaultType, tax_year: String(defaultTaxYear()), filing_deadline: '',
     project_start_date: today(), pipeline_status: stage || 'IN_QUEUE', tax_preparer_email: '', peer_reviewer_email: '', complexity: 'MED',
   });
   const [q, setQ] = React.useState(pro0 ? pro0.business_name : '');

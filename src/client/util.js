@@ -11,6 +11,15 @@ export function initConfig(config) {
 }
 
 export function today() { return TODAY; }
+/**
+ * The tax year a new project is most likely for. Returns for last year are worked all year (filing, then
+ * extensions through Oct 15), so Jan 1 to Oct 31 defaults to last year. From Nov 1 new projects are for this year.
+ */
+export function defaultTaxYear(iso) {
+  const d = iso || TODAY;
+  const y = Number(d.slice(0, 4));
+  return d.slice(5) >= '11-01' ? y : y - 1;
+}
 
 export function label(kind, value) {
   if (value == null || value === '') return '';
