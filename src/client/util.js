@@ -29,7 +29,7 @@ export function defaultTaxYear(iso) {
 export function idleInfo(project, lifecycle, cfg, now) {
   if (!project || project.archived || project.pipeline_status === 'COMPLETE') return null;
   if (lifecycle === 'PENDING_DETACH' || lifecycle === 'DETACH') return null;
-  const c = cfg || { amber: 45, deep: 90 };
+  const c = cfg || { amber: 45, deep: 60 };
   const last = String(project.last_activity_at || project.stage_changed_at || project.created_at || '').slice(0, 10);
   if (!last) return null;
   const days = Math.floor((new Date((now || TODAY) + 'T12:00:00Z') - new Date(last + 'T12:00:00Z')) / 86400000);

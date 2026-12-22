@@ -17,13 +17,24 @@ var Activity = (function () {
     var n = Number(getProp_(PROP.STALE_DAYS));
     return n >= 1 ? Math.round(n) : DEFAULT_DAYS;
   }
-  /** Amber at `amber` days, deeper tone at twice that (45 -> 90). */
-  function config() { var d = days(); return { amber: d, deep: d * 2 }; }
+  var DEFAULT_DEEP = 60;
+  function deepDays() {
+    var n = Number(getProp_(PROP.STALE_DEEP_DAYS));
+    return n >= 1 ? Math.round(n) : DEFAULT_DEEP;
+  }
+  /** Amber at `amber` days (45), deeper brown at `deep` days (60). */
+  function config() {
+    var a = days(), d = deepDays();
+    return { amber: a, deep: d > a ? d : a + 1 };
+  }
 
-  function setDays(n) {
-    n = Number(n);
-    if (!(n >= 7 && n <= 365)) throw new AppError('Days of quiet should be between 7 and 365.', 'VALIDATION');
-    setProp_(PROP.STALE_DAYS, String(Math.round(n)));
+  function setDays(amber, deep) {
+    var a = amber == null || amber === '' ? days() : Number(amber);
+    var d = deep == null || deep === '' ? deepDays() : Number(deep);
+    if (!(a >= 7 && a <= 365)) throw new AppError('Days of quiet should be between 7 and 365.', 'VALIDATION');
+    if (!(d > a && d <= 730)) throw new AppError('Brown has to come after amber: use more days than ' + a + '.', 'VALIDATION');
+    setProp_(PROP.STALE_DAYS, String(Math.round(a)));
+    setProp_(PROP.STALE_DEEP_DAYS, String(Math.round(d)));
     return config();
   }
 

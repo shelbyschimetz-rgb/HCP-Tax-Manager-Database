@@ -447,7 +447,7 @@ var Boot = {
       if (yrs.some(function (y) { return !/^\d{4}$/.test(y); })) throw new AppError('Tax years look like 2026, separated by commas.', 'VALIDATION');
       setProp_(PROP.DAILY_HOLD_YEARS, yrs.join(','));
     }
-    if ('stale_days' in s) Activity.setDays(s.stale_days);
+    if ('stale_days' in s || 'stale_deep_days' in s) Activity.setDays(s.stale_days, s.stale_deep_days);
     if ('game_enabled' in s) setProp_(PROP.GAME_ENABLED, s.game_enabled ? 'true' : 'false');
     ['game_start', 'game_end'].forEach(function (k) {
       if (!(k in s)) return;

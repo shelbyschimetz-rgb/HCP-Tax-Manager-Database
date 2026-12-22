@@ -20,20 +20,20 @@ test('default tax year: last year through Oct 31, this year from Nov 1', () => {
   assert.equal(defaultTaxYear('2027-01-01'), 2026);
 });
 
-test('idle projects: amber at 45 days, brown at 90, skips complete/archived/detached, blocked counts', () => {
-  const cfg = { amber: 45, deep: 90 };
+test('idle projects: amber at 45 days, brown at 60, skips complete/archived/detached, blocked counts', () => {
+  const cfg = { amber: 45, deep: 60 };
   const NOW = '2026-12-22';
   const p = (o) => ({ pipeline_status: 'PREP', last_activity_at: '2026-12-01T10:00:00Z', ...o });
   assert.equal(idleInfo(p({}), 'ACTIVE_PROJECT', cfg, NOW).level, 0);
   assert.equal(idleInfo(p({ last_activity_at: '2026-11-07T10:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 1, '45 days');
   assert.equal(idleInfo(p({ last_activity_at: '2026-11-08T10:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 0, '44 days');
-  assert.equal(idleInfo(p({ last_activity_at: '2026-09-23T10:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 2, '90 days');
+  assert.equal(idleInfo(p({ last_activity_at: '2026-10-23T10:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 2, '60 days');
   assert.equal(idleInfo(p({ last_activity_at: '2026-01-01T00:00:00Z', pipeline_status: 'BLOCKED' }), 'ACTIVE_PROJECT', cfg, NOW).level, 2, 'blocked counts');
   assert.equal(idleInfo(p({ last_activity_at: '2026-01-01T00:00:00Z', pipeline_status: 'COMPLETE' }), 'ACTIVE_PROJECT', cfg, NOW), null);
   assert.equal(idleInfo(p({ last_activity_at: '2026-01-01T00:00:00Z', archived: true }), 'ACTIVE_PROJECT', cfg, NOW), null);
   assert.equal(idleInfo(p({ last_activity_at: '2026-01-01T00:00:00Z' }), 'PENDING_DETACH', cfg, NOW), null);
   assert.equal(idleInfo(p({ last_activity_at: '2026-01-01T00:00:00Z' }), 'DETACH', cfg, NOW), null);
-  assert.equal(idleInfo(p({ last_activity_at: '', stage_changed_at: '2026-10-01T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 1, 'falls back to the stage change');
+  assert.equal(idleInfo(p({ last_activity_at: '', stage_changed_at: '2026-11-01T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 1, 'falls back to the stage change');
   assert.equal(idleInfo(p({ last_activity_at: '', stage_changed_at: '', created_at: '2026-12-20T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, NOW).level, 0, 'then created date');
 });
 

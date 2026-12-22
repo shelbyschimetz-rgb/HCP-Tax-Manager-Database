@@ -724,13 +724,14 @@ function StartFixCard({ s }) {
 function IdleCard({ s, onSaved }) {
   const a = s.activity || { days: 45, deep_days: 90, backfill: null, filled: 0 };
   const [days, setDays] = React.useState(String(a.days));
+  const [deep, setDeep] = React.useState(String(a.deep_days));
   const [plan, setPlan] = React.useState(null);
   const [busy, setBusy] = React.useState('');
   async function save() {
     setBusy('save');
     try {
-      await mutate({ label: 'idle days', what: 'idle days', action: 'saveSettings', payload: { settings: { stale_days: Number(days) } } });
-      toast('success', 'Saved. Amber at ' + Number(days) + ' days, brown at ' + Number(days) * 2 + '.');
+      await mutate({ label: 'idle days', what: 'idle days', action: 'saveSettings', payload: { settings: { stale_days: Number(days), stale_deep_days: Number(deep) } } });
+      toast('success', 'Saved. Amber at ' + Number(days) + ' days, brown at ' + Number(deep) + '.');
       onSaved(); refreshAll();
     } catch (e) { /* toast */ }
     setBusy('');
@@ -754,11 +755,11 @@ function IdleCard({ s, onSaved }) {
   return (
     <div className="det-card" style={{ padding: 20 }}>
       <h3 className="tm-h3">Idle projects</h3>
-      <p className="muted small">In the Projects list a project turns amber after this many days with no activity, and brown after twice as many. Adding a note, logging a call, completing a task, changing the stage or editing a field all restart the count. Opening a project, the bulk cards on this page, imports and template changes do not. Complete, archived and detached pros are left out; Blocked projects are not.</p>
-      <label className="lbl">Days with no activity before a project turns amber</label>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input className="tm-input mono" style={{ maxWidth: 120 }} type="number" min="7" max="365" value={days} onChange={(e) => setDays(e.target.value)} />
-        <button className="btn primary" disabled={!!busy || Number(days) === a.days} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+      <p className="muted small">In the Projects list a project turns amber, and later a deeper brown, after the number of days with no activity set here. Adding a note, logging a call, completing a task, changing the stage or editing a field all restart the count. Opening a project, the bulk cards on this page, imports and template changes do not. Complete, archived and detached pros are left out; Blocked projects are not.</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div><label className="lbl">Amber after (days)</label><input className="tm-input mono" style={{ maxWidth: 120 }} type="number" min="7" max="365" value={days} onChange={(e) => setDays(e.target.value)} /></div>
+        <div><label className="lbl">Brown after (days)</label><input className="tm-input mono" style={{ maxWidth: 120 }} type="number" min="8" max="730" value={deep} onChange={(e) => setDeep(e.target.value)} /></div>
+        <button className="btn primary" disabled={!!busy || (Number(days) === a.days && Number(deep) === a.deep_days)} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
       </div>
       <p className="small muted">Now: amber at {a.days} days, brown at {a.deep_days}.</p>
       {a.backfill

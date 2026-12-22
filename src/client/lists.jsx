@@ -406,7 +406,7 @@ export function ProjectsList() {
   const me = useStore((s) => s.user.email);
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
-  const staleCfg = useStore((s) => s.stale) || { amber: 45, deep: 90 };
+  const staleCfg = useStore((s) => s.stale) || { amber: 45, deep: 60 };
   const idleOf = React.useCallback((r) => idleInfo(r, prosBy[r.org_id], staleCfg), [prosBy, staleCfg.amber, staleCfg.deep]);
   const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf), [personName, prosBy, idleOf]);
   const [idleOnly, setIdleOnly] = React.useState(false);

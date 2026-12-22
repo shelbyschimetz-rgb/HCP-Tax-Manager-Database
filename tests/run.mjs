@@ -1753,9 +1753,10 @@ test('last activity: people reset the clock, bulk cards do not, pro notes touch 
   assert.equal(at(a), OLD, 'bulk cards do not count');
   // threshold
   assert.equal(gas.call('bootstrap', {}).stale.amber, 45);
-  assert.equal(gas.call('bootstrap', {}).stale.deep, 90);
-  gas.call('saveSettings', { settings: { stale_days: 30 } });
   assert.equal(gas.call('bootstrap', {}).stale.deep, 60);
+  gas.call('saveSettings', { settings: { stale_days: 30, stale_deep_days: 50 } });
+  assert.equal(gas.call('bootstrap', {}).stale.deep, 50);
+  assert.throws(() => { const r = gas.call('saveSettings', { settings: { stale_days: 40, stale_deep_days: 40 } }); if (r && r.ok === false) throw new Error(r.error); });
   assert.throws(() => { const r = gas.call('saveSettings', { settings: { stale_days: 2 } }); if (r && r.ok === false) throw new Error(r.error); });
   // backfill: from audit log, skipping bulk rows, only once
   gas.ctx.Db.update('Projects', a.project_id, { last_activity_at: '' }, null, { system: true });
