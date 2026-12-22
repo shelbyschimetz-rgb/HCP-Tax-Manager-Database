@@ -634,7 +634,15 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
     if (!valid) return;
     setBusy(true);
     try {
-      const fields = { ...f, tax_year: Number(f.tax_year), filing_deadline: f.filing_deadline || autoDeadline };
+      let dl = f.filing_deadline || autoDeadline;
+      if (!dl) {
+        // This filing type has no automatic deadline: ask for one now (cancel to skip and add it later).
+        dl = (await askText('Enter the filing deadline', {
+          message: label('FILING_TYPE', f.filing_type) + ' has no automatic deadline. Enter it now, or cancel to add it later. The extension and filing tasks stay undated until there is one.',
+          inputType: 'date', ok: 'Use this deadline', required: true,
+        })) || '';
+      }
+      const fields = { ...f, tax_year: Number(f.tax_year), filing_deadline: dl };
       Object.keys(fields).forEach((k) => { if (fields[k] === '') delete fields[k]; });
       const p = await createProject(fields);
       toast('success', 'Created ' + p.project_id + ' with template tasks');
@@ -673,7 +681,7 @@ export function NewProjectModal({ orgId, stage, onClose, onCreated }) {
         <div className="wiz-field"><label className="lbl">Tax year *</label><input className="tm-input mono" type="number" value={f.tax_year} onChange={set('tax_year')} />{yearWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{yearWarn}</span>}</div>
       </div>
       <div className="wiz-row">
-        <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year.</span></div>
+        <div className="wiz-field"><label className="lbl">Filing deadline</label><input className="tm-input" type="date" value={f.filing_deadline || autoDeadline} onChange={set('filing_deadline')} /><span className="hint">Defaults from filing type + tax year. S-Corp election (Form 2553) has none: enter it by hand.</span></div>
         <div className="wiz-field"><label className="lbl">Project start</label><input className="tm-input" type="date" value={f.project_start_date} onChange={set('project_start_date')} /><span className="hint">Always today: the day the project is created. Not the start of the tax year. Document gathering and the extension decision are dated from it.</span>{startWarn && <span className="hint" style={{ color: 'var(--warning-dark, #b45309)' }}>{startWarn}</span>}</div>
       </div>
       <div className="wiz-row">

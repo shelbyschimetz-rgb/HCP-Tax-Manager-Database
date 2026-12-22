@@ -143,14 +143,18 @@ var Projects = {
     checkEnum_('filing_type', p.filing_type, ENUMS.FILING_TYPE);
     var ty = Number(p.tax_year);
     if (!ty || ty < 2000 || ty > 2100) throw new AppError('Tax year looks wrong.');
+    // A return started after its usual deadline gets a realistic one: 60 days from the project start.
+    var startDate = p.project_start_date || todayIso_();
+    var usualDeadline = defaultDeadline_(p.filing_type, ty);
+    var lateDeadline = (!p.filing_deadline || p.filing_deadline === usualDeadline) && usualDeadline && usualDeadline < startDate ? addDays_(startDate, 60) : '';
     var row = {
       project_id: p.project_id || nextProjectId_(pro.org_id, ty, p.filing_type),
       org_id: pro.org_id,
       filing_type: p.filing_type,
       tax_year: ty,
       pipeline_status: p.pipeline_status || 'IN_QUEUE',
-      filing_deadline: p.filing_deadline || defaultDeadline_(p.filing_type, ty),
-      project_start_date: p.project_start_date || todayIso_(),
+      filing_deadline: lateDeadline || p.filing_deadline || usualDeadline,
+      project_start_date: startDate,
       tax_advisor_email: pro.assigned_advisor_email || '',
       os_email: pro.assigned_os_email || '',
       es_email: pro.assigned_es_email || '',
@@ -167,7 +171,12 @@ var Projects = {
     Stages.record(created, null, created.pipeline_status);
     Audit.log('PROJECT', created.project_id, 'Created project', 'project', '', created.project_id);
     Audit.log('PRO', pro.org_id, 'Created project', 'project', '', created.project_id);
+    if (lateDeadline) Audit.log('PROJECT', created.project_id, 'Deadline set to start + 60 days (the usual deadline had passed)', 'filing_deadline', usualDeadline, lateDeadline);
     var tasks = opts.materialize === false ? [] : Tasks.materialize('PROJECT', created, { completeBeforeStage: opts.completeBeforeStage });
+    // The extension and filing tasks stay undated on a late project until someone types a deadline or an e-file date.
+    if (lateDeadline) {
+      tasks = tasks.map(function (t) { return (t.due_anchor === 'FILING_DEADLINE' || t.due_anchor === 'EFILE_DATE') && t.due_date ? Db.update('Tasks', t.task_id, { due_date: '' }) : t; });
+    }
     var proAfter = pro;
     if (['CLOSED_WON', 'ONBOARDING_SCHEDULED', 'ONBOARDED'].indexOf(pro.lifecycle_status) >= 0 && opts.bumpLifecycle !== false) {
       proAfter = Db.update('Pros', pro.org_id, { lifecycle_status: 'ACTIVE_PROJECT' });
@@ -202,6 +211,8 @@ var Projects = {
     if ('efile_date' in clean) anchors.push('EFILE_DATE');
     if ('filing_deadline' in clean) anchors.push('FILING_DEADLINE');
     if ('project_start_date' in clean) anchors.push('PROJECT_START');
+    // The filing tasks follow the deadline until an e-file date is typed.
+    if ('filing_deadline' in clean && anchors.indexOf('EFILE_DATE') < 0) anchors.push('EFILE_DATE');
     if (anchors.length) tasks = tasks.concat(Tasks.reanchor('PROJECT', next, anchors));
     var PROJECT_ROLES = { tax_advisor_email: ['ADVISOR'], tax_preparer_email: ['PREPARER'], peer_reviewer_email: ['PEER_REVIEWER'], os_email: ['OS'] };
     Object.keys(PROJECT_ROLES).forEach(function (k) {
