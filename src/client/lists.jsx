@@ -587,7 +587,6 @@ export function NewProModal({ onClose, onCreated }) {
   async function submit() {
     setTried(true);
     if (!valid) return;
-    if ((startWarn || yearWarn) && !(await confirmDialog('Are you sure?', { message: [startWarn, yearWarn].filter(Boolean).join('\n\n'), ok: 'Yes, that is right' }))) return;
     setBusy(true);
     try {
       const fields = { ...f, org_id: f.org_id.trim(), state: f.state.toUpperCase() };
@@ -595,7 +594,10 @@ export function NewProModal({ onClose, onCreated }) {
       const p = await createPro(fields);
       toast('success', 'Created ' + p.business_name + (p.assigned_advisor_email ? '' : ''));
       onCreated(p);
-    } catch (e) { setBusy(false); }
+    } catch (e) {
+      setBusy(false);
+      if (!e || !e.handled) toast('error', 'Could not create the pro: ' + ((e && e.message) || e)); // createPro already toasts server errors
+    }
   }
   return (
     <Modal title="New pro" onClose={onClose} width={620}
