@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, confirmDialog, enumOptions, Person } from './ui.jsx';
 import { useStore, savePrefs, createPro, createProject, updateProject, toast, refreshAll, api } from './store.js';
 import { useRoute, patchRoute } from './router.js';
-import { label, dueClass, fmtDue, today, defaultTaxYear, readFileText, cx } from './util.js';
+import { label, dueClass, fmtDue, today, defaultTaxYear, idleInfo, readFileText, cx } from './util.js';
 import { useOpenRecord, setListOrder } from './nav.js';
 import { applyListOps } from './listops.js';
 
@@ -172,17 +172,20 @@ function SortPop({ sort, onChange, columns }) {
 
 const ROW_CAP = 200;
 
-function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel, rowFlag }) {
+function DataTable({ result, columns, st, setSt, rowKey, onRow, groupLabel, rowFlag, rowIdle }) {
   const [collapsed, setCollapsed] = React.useState({});
   const [showAll, setShowAll] = React.useState(false);
   const visible = columns.filter((c) => !st.hidden.includes(c.key));
   let budget = showAll ? Infinity : ROW_CAP;
   const take = (rows) => { const out = rows.slice(0, Math.max(0, budget)); budget -= out.length; return out; };
-  const renderRow = (r) => (
-    <tr key={rowKey(r)} onClick={() => onRow(r)} className={(r.archived ? 'archived' : '') + (rowFlag && rowFlag(r) ? ' detach-row' : '')} title={rowFlag ? rowFlag(r) || undefined : undefined}>
+  const renderRow = (r) => {
+    const idle = rowIdle && rowIdle(r);
+    return (
+    <tr key={rowKey(r)} onClick={() => onRow(r)} className={(r.archived ? 'archived' : '') + (rowFlag && rowFlag(r) ? ' detach-row' : '') + (idle && idle.level ? ' stale-' + idle.level : '')} title={(rowFlag && rowFlag(r)) || (idle && idle.level ? 'No activity in ' + idle.days + ' days' : undefined)}>
       {visible.map((c) => <td key={c.key} className={c.pinned ? 'pinned' : ''}><span className="cell">{c.render(r)}</span></td>)}
     </tr>
-  );
+    );
+  };
   return (
     <div className="table-wrap">
       <table className="tbl" style={{ minWidth: visible.reduce((s, c) => s + c.width, 0) }}>
@@ -351,13 +354,17 @@ function riskLevel(r) {
   return r.complexity === 'HIGH' ? 'High' : r.complexity === 'MED' ? 'Medium' : r.complexity === 'LOW' ? 'Low' : '';
 }
 
-function projColumns(personName) {
+function projColumns(personName, prosBy, idleOf) {
   return [
     {
       key: 'project_id', label: 'Project', pinned: true, width: 240, sortVal: (r) => r.business_name, text: (r) => r.business_name + ' ' + r.project_id,
       render: (r) => (
         <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
+            {prosBy && (prosBy[r.org_id] === 'PENDING_DETACH' || prosBy[r.org_id] === 'DETACH') && <Pill kind="lifecycle" value={prosBy[r.org_id]} />}
+            {idleOf && (() => { const i = idleOf(r); return i && i.level ? <span className={'pill idle-' + i.level} title={'No activity in ' + i.days + ' days'}>{i.days}d idle</span> : null; })()}
+          </span>
           <span className="cell-id" style={{ fontSize: 11 }}>{label('FILING_TYPE', r.filing_type)} · TY{r.tax_year} · {r.org_id}</span>
         </span>
       ),
@@ -399,7 +406,10 @@ export function ProjectsList() {
   const me = useStore((s) => s.user.email);
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
-  const columns = React.useMemo(() => projColumns(personName), [personName]);
+  const staleCfg = useStore((s) => s.stale) || { amber: 45, deep: 60 };
+  const idleOf = React.useCallback((r) => idleInfo(r, prosBy[r.org_id], staleCfg), [prosBy, staleCfg.amber, staleCfg.deep]);
+  const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf), [personName, prosBy, idleOf]);
+  const [idleOnly, setIdleOnly] = React.useState(false);
   const [st, setSt, route] = useListState({ sort: { col: 'filing_deadline', dir: 'asc' }, group: 'pipeline_status' });
   const openRecord = useOpenRecord();
   const [modal, setModal] = React.useState(null);
@@ -426,7 +436,9 @@ export function ProjectsList() {
       return true;
     });
   }, [all, savedView, me, userViews]);
-  const result = applyListOps(rows, board ? { ...st, group: null } : st, columns);
+  const staleCount = React.useMemo(() => rows.filter((r) => { const i = idleOf(r); return i && i.level; }).length, [rows, idleOf]);
+  const shown = idleOnly && !board ? rows.filter((r) => { const i = idleOf(r); return i && i.level; }) : rows;
+  const result = applyListOps(shown, board ? { ...st, group: null } : st, columns);
   React.useEffect(() => { setListOrder('project', result.flat.map((r) => r.project_id)); });
 
   function onView(id) {
@@ -451,10 +463,25 @@ export function ProjectsList() {
         <button className={'view-tab' + (board ? ' active' : '')} onClick={() => patchRoute({ tab: 'board' }, { replace: true })}><Icon name="kanban" size={14} /> Board</button>
         <button className="view-tab" disabled><Icon name="calendar" size={14} /> Calendar <span className="badge">soon</span></button>
       </div>
+      {!board && <div className="muted small" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FDECEC', border: '1px solid #F3B8B8' }} />
+          Light red = the pro has a pending detach (a cancellation waiting for the advisor) or is detached.
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FFF1CC', border: '1px solid #EBCB78' }} />
+          Amber = no activity in {staleCfg.amber}+ days.
+          <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#E6D2BF', border: '1px solid #B58B66' }} />
+          Brown = {staleCfg.deep}+ days. Complete, archived and detached pros are left out.
+        </span>
+        <button className={'btn sm' + (idleOnly ? ' primary' : '')} onClick={() => setIdleOnly(!idleOnly)} title="Show only projects with no recent activity">
+          {staleCount} stale{idleOnly ? ' · showing only these (click to show all)' : ''}
+        </button>
+      </div>}
       <ListToolbar kind="projects" savedViews={SAVED} activeView={savedView} onView={onView} st={st} setSt={setSt} columns={columns} total={result.count} />
       {board
         ? <Kanban rows={result.flat} onOpen={(r) => openRecord('project', r.project_id)} onAdd={(stage) => setModal({ kind: 'new', stage })} />
-        : <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.project_id} onRow={(r) => openRecord('project', r.project_id)} groupLabel={projGroupLabel} rowFlag={(r) => { const lc = prosBy[r.org_id]; return lc === 'PENDING_DETACH' ? 'This pro has a cancellation waiting for the advisor (pending detach)' : lc === 'DETACH' ? 'This pro is marked Detach' : ''; }} />}
+        : <DataTable result={result} columns={columns} st={st} setSt={setSt} rowKey={(r) => r.project_id} onRow={(r) => openRecord('project', r.project_id)} groupLabel={projGroupLabel} rowIdle={idleOf} rowFlag={(r) => { const lc = prosBy[r.org_id]; return lc === 'PENDING_DETACH' ? 'This pro has a cancellation waiting for the advisor (pending detach)' : lc === 'DETACH' ? 'This pro is marked Detach' : ''; }} />}
       {modal && modal.kind === 'new' && (
         <NewProjectModal stage={modal.stage} onClose={() => setModal(null)} onCreated={(p) => { setModal(null); openRecord('project', p.project_id); }} />
       )}

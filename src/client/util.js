@@ -21,6 +21,21 @@ export function defaultTaxYear(iso) {
   return d.slice(5) >= '11-01' ? y : y - 1;
 }
 
+/**
+ * How long a project has been quiet. Returns null when it isn't expected to move
+ * (Complete, archived, or the pro is Pending detach or Detach). Blocked projects count:
+ * they need chasing. level 1 = at `cfg.amber` days, level 2 = at `cfg.deep` days.
+ */
+export function idleInfo(project, lifecycle, cfg, now) {
+  if (!project || project.archived || project.pipeline_status === 'COMPLETE') return null;
+  if (lifecycle === 'PENDING_DETACH' || lifecycle === 'DETACH') return null;
+  const c = cfg || { amber: 45, deep: 60 };
+  const last = String(project.last_activity_at || project.stage_changed_at || project.created_at || '').slice(0, 10);
+  if (!last) return null;
+  const days = Math.floor((new Date((now || TODAY) + 'T12:00:00Z') - new Date(last + 'T12:00:00Z')) / 86400000);
+  return { days, level: days >= c.deep ? 2 : days >= c.amber ? 1 : 0 };
+}
+
 export function label(kind, value) {
   if (value == null || value === '') return '';
   return (LABELS[kind] && LABELS[kind][value]) || String(value);

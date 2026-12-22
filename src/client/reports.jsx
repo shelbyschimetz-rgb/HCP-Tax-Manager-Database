@@ -1,6 +1,6 @@
 /* Reports (CSV export) + admin Settings. */
 import React from 'react';
-import { Icon, Avatar, Person, Pill } from './ui.jsx';
+import { Icon, Avatar, Person, Pill, confirmDialog } from './ui.jsx';
 import { useStore, api, mutate, toast, refreshAll, setState } from './store.js';
 import { openRecord } from './nav.js';
 import { label, toCSV, downloadCSV, churnPlanCSV, fmtTsShort, fmtMinutes, relTime, today, sectionLabel } from './util.js';
@@ -329,6 +329,7 @@ export function Settings() {
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <ReleaseCard s={s} />
         <StartFixCard s={s} />
+        <IdleCard s={s} onSaved={() => api('getSettings', {}).then((d) => setS(d)).catch(() => {})} />
         <HoldYearsCard s={s} onSaved={() => api('getSettings', {}).then((d) => setS(d)).catch(() => {})} />
         <RestoreCard s={s} />
         <FilingDatesCard s={s} />
@@ -714,6 +715,65 @@ function StartFixCard({ s }) {
       )}
       {done && <div className="wb-note" style={{ marginTop: 12 }}>{done.kind === 'undo' ? 'Put back ' + done.projects + ' start dates' + (done.skipped ? ' (' + done.skipped + ' were changed since, left alone).' : '.') : 'Changed ' + done.projects + ' start dates and re-dated ' + done.tasks + ' tasks.'}</div>}
       {!done && g.last && <p className="small muted" style={{ marginBottom: 0 }}>Last applied {relTime(g.last.ran_at)}: {g.last.projects} projects, {g.last.tasks} tasks.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Idle (stale) projects: threshold and one-time fill ---------------- */
+
+function IdleCard({ s, onSaved }) {
+  const a = s.activity || { days: 45, deep_days: 90, backfill: null, filled: 0 };
+  const [days, setDays] = React.useState(String(a.days));
+  const [deep, setDeep] = React.useState(String(a.deep_days));
+  const [plan, setPlan] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  async function save() {
+    setBusy('save');
+    try {
+      await mutate({ label: 'idle days', what: 'idle days', action: 'saveSettings', payload: { settings: { stale_days: Number(days), stale_deep_days: Number(deep) } } });
+      toast('success', 'Saved. Amber at ' + Number(days) + ' days, brown at ' + Number(deep) + '.');
+      onSaved(); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function preview() {
+    setBusy('preview');
+    try { setPlan(await api('activityPreview', {})); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function fill() {
+    const ok = await confirmDialog('Fill in last activity from history?', { body: 'This reads the history once and records when each project last had activity (notes count, bulk changes do not). It changes nothing a person would see except the idle colours. It can only be done once.', ok: 'Fill it in' });
+    if (!ok) return;
+    setBusy('fill');
+    try {
+      const r = await mutate({ label: 'last activity', what: 'last activity', action: 'activityBackfill', payload: {} });
+      toast('success', 'Filled in last activity on ' + ((r && r.projects) || 0) + ' projects.');
+      setPlan(null); onSaved(); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Idle projects</h3>
+      <p className="muted small">In the Projects list a project turns amber, and later a deeper brown, after the number of days with no activity set here. Adding a note, logging a call, completing a task, changing the stage or editing a field all restart the count. Opening a project, the bulk cards on this page, imports and template changes do not. Complete, archived and detached pros are left out; Blocked projects are not.</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div><label className="lbl">Amber after (days)</label><input className="tm-input mono" style={{ maxWidth: 120 }} type="number" min="7" max="365" value={days} onChange={(e) => setDays(e.target.value)} /></div>
+        <div><label className="lbl">Brown after (days)</label><input className="tm-input mono" style={{ maxWidth: 120 }} type="number" min="8" max="730" value={deep} onChange={(e) => setDeep(e.target.value)} /></div>
+        <button className="btn primary" disabled={!!busy || (Number(days) === a.days && Number(deep) === a.deep_days)} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+      </div>
+      <p className="small muted">Now: amber at {a.days} days, brown at {a.deep_days}.</p>
+      {a.backfill
+        ? <p className="small muted" style={{ marginBottom: 0 }}>History was filled in {relTime(a.backfill.ran_at)} ({a.backfill.projects} projects). It keeps itself up to date from here.</p>
+        : (
+          <div>
+            <p className="small">History has not been filled in yet, so idle time is counted from each project's last stage change or its created date until people work in it.</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Counting…' : 'Preview'}</button>
+              <button className="btn primary" disabled={!!busy} onClick={fill}>{busy === 'fill' ? 'Filling…' : 'Fill in from history'}</button>
+            </div>
+            {plan && <div className="wb-note" style={{ marginTop: 12 }}>Would record last activity on <strong>{plan.projects}</strong> projects.</div>}
+          </div>
+        )}
     </div>
   );
 }

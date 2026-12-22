@@ -1720,6 +1720,55 @@ test('detach: a pending cancellation card shows the pro as Pending detach; keep 
   assert.ok(gas.ctx.Db.where('AuditLog', r => r.entity_id === '9001' && r.action === 'Lifecycle reset on restore').length === 1);
 });
 
+test('last activity: people reset the clock, bulk cards do not, pro notes touch all open projects, backfill runs once', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8601', business_name: 'Idle Co', assigned_advisor_email: ADV_A } });
+  const a = gas.call('createProject', { fields: { org_id: '8601', filing_type: 'F1040', tax_year: YR } }).project;
+  const b = gas.call('createProject', { fields: { org_id: '8601', filing_type: 'S_CORP', tax_year: YR } }).project;
+  const at = (p) => gas.ctx.Db.get('Projects', p.project_id).last_activity_at || '';
+  const OLD = '2020-01-01T00:00:00.000Z';
+  const age = () => [a, b].forEach(p => gas.ctx.Db.update('Projects', p.project_id, { last_activity_at: OLD }, null, { system: true }));
+  assert.ok(at(a) && at(b), 'creating a project stamps it');
+  // each of these counts
+  const counts = {
+    'edit a field': () => gas.call('updateProject', { project_id: a.project_id, patch: { states_covered: 'CO' }, row_version: gas.ctx.Db.get('Projects', a.project_id).row_version }),
+    'change the stage': () => gas.call('updateProject', { project_id: a.project_id, patch: { pipeline_status: 'PREP' }, row_version: gas.ctx.Db.get('Projects', a.project_id).row_version }),
+    'complete a task': () => { const t = gas.ctx.Db.where('Tasks', x => x.entity_id === a.project_id && x.status !== 'DONE' && !x.blocked_by)[0]; gas.call('setTaskStatus', { task_id: t.task_id, status: 'DONE', row_version: t.row_version }); },
+    'add a project note': () => gas.call('addNote', { entity_type: 'PROJECT', entity_id: a.project_id, body: 'hello' }),
+    'add an outstanding item': () => gas.call('addOutstanding', { project_id: a.project_id, item: 'W-2' }),
+  };
+  Object.keys(counts).forEach(k => { age(); const r = gas.ctx.Db.get('Projects', a.project_id).row_version; counts[k](); assert.notEqual(at(a), OLD, k + ' resets the clock'); assert.equal(at(b), OLD, k + ' leaves other projects alone'); });
+  // a note on the pro (a logged call) touches every open project of that pro
+  age(); gas.call('addNote', { entity_type: 'PRO', entity_id: '8601', body: 'called' });
+  assert.ok(at(a) !== OLD && at(b) !== OLD, 'pro note touches all its projects');
+  // bookkeeping write: no row_version bump
+  const v = gas.ctx.Db.get('Projects', b.project_id).row_version;
+  gas.call('addNote', { entity_type: 'PROJECT', entity_id: b.project_id, body: 'x' });
+  assert.equal(gas.ctx.Db.get('Projects', b.project_id).row_version, v, 'stamping does not bump row_version');
+  // viewing and bulk cards do not count
+  age(); gas.call('getProjectDetail', { project_id: a.project_id }); gas.call('bootstrap', {});
+  assert.equal(at(a), OLD, 'viewing does not count');
+  gas.call('startFixApply', { mode: 'TODAY' });
+  gas.call('releaseApply', {});
+  assert.equal(at(a), OLD, 'bulk cards do not count');
+  // threshold
+  assert.equal(gas.call('bootstrap', {}).stale.amber, 45);
+  assert.equal(gas.call('bootstrap', {}).stale.deep, 60);
+  gas.call('saveSettings', { settings: { stale_days: 30, stale_deep_days: 50 } });
+  assert.equal(gas.call('bootstrap', {}).stale.deep, 50);
+  assert.throws(() => { const r = gas.call('saveSettings', { settings: { stale_days: 40, stale_deep_days: 40 } }); if (r && r.ok === false) throw new Error(r.error); });
+  assert.throws(() => { const r = gas.call('saveSettings', { settings: { stale_days: 2 } }); if (r && r.ok === false) throw new Error(r.error); });
+  // backfill: from audit log, skipping bulk rows, only once
+  gas.ctx.Db.update('Projects', a.project_id, { last_activity_at: '' }, null, { system: true });
+  gas.ctx.Audit.log('PROJECT', a.project_id, 'Later steps now wait for the step before', 'tasks', '', '1');
+  const pv = gas.call('activityPreview', {});
+  assert.ok(pv.projects >= 1);
+  const res = gas.call('activityBackfill', {});
+  assert.ok(res.projects >= 1);
+  assert.ok(at(a) && at(a) < '2999', 'backfilled');
+  assert.throws(() => { gas.call('activityBackfill', {}); });
+});
+
 /* ------------------------------------------------------------------ */
 
 let failed = 0;
