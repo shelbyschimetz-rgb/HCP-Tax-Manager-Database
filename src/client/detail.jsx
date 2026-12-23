@@ -15,7 +15,7 @@ import { TaskList } from './tasks.jsx';
 import { NewProjectModal } from './lists.jsx';
 import { ReviewPanel, ReviewPill, SubmitReviewModal } from './review.jsx';
 import {
-  label, dueClass, fmtDue, fmtTs, fmtTsShort, relTime, fmtMinutes, fmtElapsed, initialsOf, toCSV, downloadCSV, sectionLabel, cx, safeUrl,
+  label, dueClass, fmtDue, fmtTs, fmtTsShort, relTime, fmtMinutes, fmtElapsed, initialsOf, toCSV, downloadCSV, sectionLabel, cx, safeUrl, priorYearIndex,
 } from './util.js';
 
 function Tabs({ tabs, active, onChange }) {
@@ -515,6 +515,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
   const detail = useStore((s) => s.details.project[projectId]);
   const loading = useStore((s) => s.loading['project:' + projectId]);
   const pro = useStore((s) => (project ? s.pros.find((p) => p.org_id === project.org_id) : null));
+  const allProjects = useStore((s) => s.projects);
   const [tab, setTab] = useTab(inDrawer, 'tasks');
   const [submitting, setSubmitting] = React.useState(false);
   React.useEffect(() => { loadProject(projectId); }, [projectId]);
@@ -525,6 +526,7 @@ export function ProjectDetail({ projectId, inDrawer }) {
   const p = { ...(detail ? detail.project : {}), ...(project || {}) };
   const tasks = detail ? detail.tasks : [];
   const next = nextStage(p, detail && detail.history);
+  const waiting = priorYearIndex(allProjects)(p);
 
   async function archive() {
     const reason = await askText('Archive ' + p.project_id + '?', { placeholder: 'Reason (e.g. duplicate, pro churned)', ok: 'Archive', required: true });
@@ -589,6 +591,17 @@ export function ProjectDetail({ projectId, inDrawer }) {
           {next && <button className="btn primary" onClick={() => changeStage(p, next)} title={'Move to ' + label('PIPELINE_STATUS', next)}><Icon name="check" size={14} /> {p.pipeline_status === 'BLOCKED' ? 'Unblock' : 'Advance stage'}</button>}
         </div>
       </div>
+
+      {waiting && waiting.blockers.length > 0 && (
+        <div className="pr-banner info" data-testid="prior-year-banner" style={{ margin: '0 0 12px' }}>
+          <Icon name="clock" size={14} />
+          <div>
+            <b>Waiting on the earlier-year return.</b> We are still working on {waiting.blockers.map((b, i) => (
+              <React.Fragment key={b.project_id}>{i ? ', ' : ''}<a className="cell-link" style={{ cursor: 'pointer' }} onClick={() => openRecord('project', b.project_id)}>TY{b.tax_year} {label('FILING_TYPE', b.filing_type)}</a> ({label('PIPELINE_STATUS', b.pipeline_status)})</React.Fragment>
+            ))} for this pro. This return follows once it is done, and it won't show as idle until then.
+          </div>
+        </div>
+      )}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
       {!detail && typeof loading === 'string' && <LoadState state={loading} onRetry={() => loadProject(projectId, true)} />}

@@ -102,6 +102,19 @@ await step('New project: unusual tax year asks "Are you sure?" then creates', as
   await toastText(/Created PRJ-/);
 });
 
+await step('Prior-year dependency: later year shows "waiting on" pill and banner; oldest year does not', async () => {
+  await page.goto(BASE + '#/projects', { waitUntil: 'networkidle' });
+  // GHK now has TY2019 (open) and a newer year (the default for today's date), so the newer one waits on 2019.
+  const waiting = page.locator('tbody tr', { hasText: 'GHK Door Solutions' }).filter({ has: page.locator('.pill.waiting-prior') }).first();
+  await waiting.waitFor({ timeout: 4000 });
+  await waiting.click();
+  await page.locator('.drawer [data-testid=prior-year-banner]', { hasText: 'TY2019' }).waitFor({ timeout: 4000 });
+  await page.keyboard.press('Escape');
+  const oldest = page.locator('tbody tr', { hasText: 'GHK Door Solutions' }).filter({ hasText: 'TY2019' }).first();
+  await oldest.waitFor();
+  if (await oldest.locator('.pill.waiting-prior').count()) throw new Error('the oldest year should not be waiting');
+});
+
 await step('Project: toggle a task and add a task', async () => {
   await page.goto(BASE + '#/projects', { waitUntil: 'networkidle' });
   await page.locator('tbody tr', { hasText: 'GHK Door Solutions' }).first().click();

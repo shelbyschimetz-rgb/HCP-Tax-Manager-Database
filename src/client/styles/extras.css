@@ -162,6 +162,8 @@ tr.inactive td { opacity: 0.55; }
 .pr-fact .val { min-width: 0; overflow-wrap: anywhere; }
 .pr-lbl { margin-bottom: 4px; }
 .pr-comments { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; padding: 10px 12px; background: var(--grey-50); border-radius: 8px; border: 1px solid var(--border-light); }
+.pr-banner.info { background: #E8F1FC; color: #164C8C; border-color: #BCD6F5; }
+.app.dark .pr-banner.info { background: #1D3350; color: #A9CBF5; border-color: #2E4C73; }
 .pr-banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; background: #FFF4E5; color: #7A3E00; border: 1px solid #FFD8A8; }
 .pr-banner.ok { background: var(--success-light); color: var(--success-dark); border-color: transparent; }
 .pr-banner svg { flex-shrink: 0; margin-top: 2px; }

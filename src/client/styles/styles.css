@@ -447,6 +447,8 @@ a:hover { text-decoration: underline; }
 .tbl tbody tr.detach-row.stale-1 td, .tbl tbody tr.detach-row.stale-2 td { background: #FAD0D0; }
 .pill.idle-1 { background: #F6D56F; color: #5C3D00; font-weight: 600; flex: none; }
 .pill.idle-2 { background: #6B4423; color: #fff; font-weight: 600; flex: none; }
+.pill.waiting-prior { background: #E3EEFB; color: #164C8C; font-weight: 600; flex: none; }
+.app.dark .pill.waiting-prior { background: #1D3350; color: #A9CBF5; }
 .pill.lc-DETACH         { background: var(--error-light); color: var(--error-dark); font-weight: 600; }
 .pill.lc-ACTIVE_PROJECT { background: var(--success-light); color: var(--success-dark); }
 
