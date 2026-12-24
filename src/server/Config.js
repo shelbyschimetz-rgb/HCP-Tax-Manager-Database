@@ -38,6 +38,9 @@ var PROP = {
   CHURN_TBC: 'CHURN_TBC',
   CHURN_NOTICE_ADMIN: 'CHURN_NOTICE_ADMIN',
   LAST_CHURN: 'LAST_CHURN',
+  PLAN_FLAG_ENABLED: 'PLAN_FLAG_ENABLED',
+  BILLING_SHEET_ID: 'BILLING_SHEET_ID',
+  LAST_PLAN_FLAG: 'LAST_PLAN_FLAG',
   GATE_ENABLED: 'GATE_ENABLED',
   GATE_OPEN_MD: 'GATE_OPEN_MD',
   GATE_YEAR_OFFSET: 'GATE_YEAR_OFFSET',
@@ -59,6 +62,8 @@ var DEFAULTS = {
   // "Bizsol Retention Data - All Time" → Tax tab
   CHURN_SHEET_ID: '1VfM9lRbnGEE2-k9f4_StW_QP16bcRk5_d-gGrNZvjvo',
   CHURN_TAB: 'Tax',
+  // "[Source] Billing Plan Details - Accounting & Tax": tabs "Tax - Data Feed" and "Accounting - Data Feed"
+  BILLING_SHEET_ID: '13_6OBChlOQUXNdSFi3ySNjJ8pd92otle6Fg0zeOlerA',
 };
 
 var AUDIT_COLS = ['created_at', 'created_by', 'updated_at', 'updated_by', 'row_version'];
@@ -81,6 +86,7 @@ var SCHEMA = {
       'at_risk', 'at_risk_reason', 'last_advisor_touchpoint', 'last_filing_year',
       'drive_folder_id', 'drive_folder_url', 'sfdc_case_number',
       'onboarding_claimed_by', 'onboarding_claimed_at', 'intake_state', 'source_ref',
+      'possible_detach', 'possible_detach_end',
     ], ARCHIVE_COLS, AUDIT_COLS),
     types: {
       year_started: 'n', last_filing_year: 'n', owner1_pct: 'n', owner2_pct: 'n', owner3_pct: 'n',
@@ -131,8 +137,14 @@ var SCHEMA = {
   },
   CancelReviews: {
     key: 'review_id',
-    cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note', 'prev_lifecycle'],
+    cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note', 'prev_lifecycle', 'source', 'detail'],
     types: { lost_cases: 'n' },
+  },
+  // Weekly Snowflake export, pasted in by a person (header row matches the CSV exactly). Read-only for the app.
+  SnowflakeTaxFeed: {
+    key: 'ORG_ID',
+    cols: ['ORG_ID', 'PLAN_FAMILY', 'STARTED_ON', 'ENDED_ON', 'IS_ACTIVE', 'CANCELED_FLAG', 'CANCELLATION_TYPE', 'CANCELED_BY', 'PLAN_NAME_AT_CHURN', 'AS_OF'],
+    types: {},
   },
   Notices: {
     key: 'notice_id',

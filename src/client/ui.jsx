@@ -179,9 +179,11 @@ export function DialogHost() {
   const [d, setD] = React.useState(null);
   dialogSetter = setD;
   const [val, setVal] = React.useState('');
-  React.useEffect(() => { if (d) setVal(d.defaultValue || ''); }, [d]);
+  const [chk, setChk] = React.useState(true);
+  React.useEffect(() => { if (d) { setVal(d.defaultValue || ''); setChk(true); } }, [d]);
   if (!d) return null;
-  const close = (result) => { setD(null); d.resolve(result); };
+  // opts.checkLabel adds a checkbox (starts ticked); its answer is written to opts.state.checked.
+  const close = (result) => { if (d.state) d.state.checked = chk; setD(null); d.resolve(result); };
   return (
     <Modal title={d.title} onClose={() => close(null)} width={440}
       footer={<>
@@ -190,6 +192,11 @@ export function DialogHost() {
           onClick={() => close(d.input ? val.trim() : true)}>{d.ok || 'OK'}</button>
       </>}>
       {d.message && <p style={{ margin: '0 0 12px', color: 'var(--fg-secondary)', lineHeight: 1.5 }}>{d.message}</p>}
+      {d.checkLabel && (
+        <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '0 0 12px' }}>
+          <input type="checkbox" checked={chk} onChange={(e) => setChk(e.target.checked)} /> {d.checkLabel}
+        </label>
+      )}
       {d.input && (
         <input className="tm-input" type={d.inputType || 'text'} autoFocus placeholder={d.placeholder || ''} value={val}
           onChange={(e) => setVal(e.target.value)}

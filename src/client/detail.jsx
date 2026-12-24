@@ -4,6 +4,7 @@ import {
   Icon, Avatar, Person, PersonName, Pill, ProgressBar, InlineEdit, Field, FieldGroup, MoreMenu, SavedTick,
   askText, confirmDialog, enumOptions, Popover, Empty,
 } from './ui.jsx';
+import { PossibleDetach } from './lists.jsx';
 import {
   useStore, loadPro, loadProject, updatePro, updateProject, addNote, editNote, deleteNote, toggleStar,
   addOutstanding, resolveOutstanding, deleteOutstanding, startTimer, stopTimer, archiveRecord, restoreRecord,
@@ -92,9 +93,15 @@ export function ProDetail({ orgId, inDrawer }) {
     } catch (e) { /* toast shown */ }
   }
   async function archive() {
-    const reason = await askText('Archive ' + p.business_name + '?', { message: 'Archived pros leave active lists and advisor load counts. You can restore from Archive.', placeholder: 'Reason (e.g. churned, duplicate org)', ok: 'Archive', required: true });
+    const open = projects.filter((x) => !x.archived && x.pipeline_status !== 'COMPLETE').length;
+    const state = { checked: true };
+    const reason = await askText('Archive ' + p.business_name + '?', {
+      message: 'Archived pros leave active lists and advisor load counts. You can restore from Archive.' + (open ? ' This pro has ' + open + ' open return' + (open === 1 ? '' : 's') + '. Completed returns always stay.' : ''),
+      placeholder: 'Reason (e.g. churned, duplicate org)', ok: 'Archive', required: true,
+      checkLabel: open ? 'Also archive the ' + open + ' open return' + (open === 1 ? '' : 's') : undefined, state,
+    });
     if (!reason) return;
-    try { await archiveRecord('pro', p, reason); toast('success', 'Archived ' + p.business_name); } catch (e) { /* handled */ }
+    try { await archiveRecord('pro', p, reason, open ? state.checked : true); toast('success', 'Archived ' + p.business_name); } catch (e) { /* handled */ }
   }
 
   const tabs = [
@@ -124,6 +131,7 @@ export function ProDetail({ orgId, inDrawer }) {
               <div className="ph-meta" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span className="mono">Org {p.org_id}</span><span>·</span>
                 <Pill kind="lifecycle" value={p.lifecycle_status} />
+                <PossibleDetach text={!p.archived && p.possible_detach} />
                 {p.entity_type && <><span>·</span><span>{label('ENTITY_TYPE', p.entity_type)}</span></>}
                 {(p.state || p.vertical) && <><span>·</span><span>{[p.state, p.vertical].filter(Boolean).join(' · ')}</span></>}
                 {p.archived && <><span>·</span><span className="pill archived">Archived</span></>}

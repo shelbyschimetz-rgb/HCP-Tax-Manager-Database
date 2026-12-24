@@ -445,6 +445,7 @@ a:hover { text-decoration: underline; }
 .tbl tbody tr.stale-2 td { background: #D6B38C; }
 .tbl tbody tr.stale-2:hover td { background: #CBA477; }
 .tbl tbody tr.detach-row.stale-1 td, .tbl tbody tr.detach-row.stale-2 td { background: #FAD0D0; }
+.pill.possible-detach { background: #EDE9FE; color: #5B21B6; font-weight: 600; flex: none; }
 .pill.idle-1 { background: #F6D56F; color: #5C3D00; font-weight: 600; flex: none; }
 .pill.idle-2 { background: #6B4423; color: #fff; font-weight: 600; flex: none; }
 .pill.waiting-prior { background: #E3EEFB; color: #164C8C; font-weight: 600; flex: none; }

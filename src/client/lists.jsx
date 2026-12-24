@@ -245,10 +245,15 @@ function usePersonName() {
   return (email) => (email ? (teamBy[email] ? teamBy[email].name : email) : '');
 }
 
+/** Tag only: the tax plan ended in billing. The pro's status is unchanged. */
+export function PossibleDetach({ text }) {
+  return text ? <span className="pill possible-detach" title={text}><Icon name="flag" size={11} /> Possible detach</span> : null;
+}
+
 function proColumns(personName) {
   return [
     { key: 'org_id', label: 'Org ID', pinned: true, width: 90, render: (r) => <span className="cell-id">{r.org_id}</span>, sortVal: (r) => Number(r.org_id) || r.org_id },
-    { key: 'business_name', label: 'Business', pinned: true, width: 240, render: (r) => <a className="cell-link">{r.business_name}</a> },
+    { key: 'business_name', label: 'Business', pinned: true, width: 240, render: (r) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><a className="cell-link">{r.business_name}</a><PossibleDetach text={r.possible_detach} /></span> },
     { key: 'dba', label: 'DBA', width: 140, render: (r) => (r.dba ? <span>{r.dba}</span> : <span className="muted">—</span>) },
     { key: 'lifecycle_status', label: 'Lifecycle', width: 170, render: (r) => <Pill kind="lifecycle" value={r.lifecycle_status} />, groupable: true, text: (r) => label('LIFECYCLE_STATUS', r.lifecycle_status), groupOrder: LIFECYCLE_ORDER, sortVal: (r) => LIFECYCLE_ORDER.indexOf(r.lifecycle_status) },
     { key: 'entity_type', label: 'Entity', width: 160, render: (r) => <span>{label('ENTITY_TYPE', r.entity_type) || <span className="muted">—</span>}</span>, groupable: true, text: (r) => label('ENTITY_TYPE', r.entity_type) },
@@ -354,7 +359,7 @@ function riskLevel(r) {
   return r.complexity === 'HIGH' ? 'High' : r.complexity === 'MED' ? 'Medium' : r.complexity === 'LOW' ? 'Low' : '';
 }
 
-function projColumns(personName, prosBy, idleOf, priorOf) {
+function projColumns(personName, prosBy, idleOf, priorOf, flagBy) {
   return [
     {
       key: 'project_id', label: 'Project', pinned: true, width: 240, sortVal: (r) => r.business_name, text: (r) => r.business_name + ' ' + r.project_id,
@@ -364,6 +369,7 @@ function projColumns(personName, prosBy, idleOf, priorOf) {
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
             {prosBy && (prosBy[r.org_id] === 'PENDING_DETACH' || prosBy[r.org_id] === 'DETACH') && <Pill kind="lifecycle" value={prosBy[r.org_id]} />}
             {priorOf && (() => { const pr = priorOf(r); return pr && pr.blockers.length ? <span className="pill waiting-prior" title={'Waiting on the earlier-year return: ' + pr.blockers.map((b) => 'TY' + b.tax_year + ' (' + label('PIPELINE_STATUS', b.pipeline_status) + ')').join(', ') + '. Not counted as idle until it is done.'}>Waiting on TY{pr.blockers[0].tax_year}{pr.blockers.length > 1 ? ' +' + (pr.blockers.length - 1) : ''}</span> : null; })()}
+            {flagBy && <PossibleDetach text={flagBy[r.org_id]} />}
             {idleOf && (() => { const i = idleOf(r); return i && i.level ? <span className={'pill idle-' + i.level} title={'No activity in ' + i.days + ' days'}>{i.days}d idle</span> : null; })()}
           </span>
           <span className="cell-id" style={{ fontSize: 11 }}>{label('FILING_TYPE', r.filing_type)} · TY{r.tax_year} · {r.org_id}</span>
@@ -404,13 +410,14 @@ export function ProjectsList() {
   const all = useStore((s) => s.projects);
   const allPros = useStore((s) => s.pros);
   const prosBy = React.useMemo(() => { const m = {}; (allPros || []).forEach((p) => { m[p.org_id] = p.lifecycle_status; }); return m; }, [allPros]);
+  const flagBy = React.useMemo(() => { const m = {}; (allPros || []).forEach((p) => { if (p.possible_detach && !p.archived) m[p.org_id] = p.possible_detach; }); return m; }, [allPros]);
   const me = useStore((s) => s.user.email);
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
   const staleCfg = useStore((s) => s.stale) || { amber: 45, deep: 60 };
   const priorOf = React.useMemo(() => priorYearIndex(all), [all]);
   const idleOf = React.useCallback((r) => idleInfo(r, prosBy[r.org_id], staleCfg, undefined, priorOf(r)), [prosBy, staleCfg.amber, staleCfg.deep, priorOf]);
-  const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf, priorOf), [personName, prosBy, idleOf, priorOf]);
+  const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf, priorOf, flagBy), [personName, prosBy, idleOf, priorOf, flagBy]);
   const [idleOnly, setIdleOnly] = React.useState(false);
   const [st, setSt, route] = useListState({ sort: { col: 'filing_deadline', dir: 'asc' }, group: 'pipeline_status' });
   const openRecord = useOpenRecord();

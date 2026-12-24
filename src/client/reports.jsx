@@ -196,7 +196,7 @@ export function Settings() {
   const [syncResult, setSyncResult] = React.useState(null);
   const [cleanup, setCleanup] = React.useState(null);
   React.useEffect(() => {
-    api('getSettings').then((d) => { setS(d); setF({ sfdc_sheet_id: d.sfdc_sheet_id, sfdc_tab: d.sfdc_tab, drive_parent_id: d.drive_parent_id, email_domain: d.email_domain, timer_max_hours: d.timer_max_hours, export_sheet_id: (d.export && d.export.sheet_id) || '', churn_sheet_id: (d.churn && d.churn.sheet_id) || '', churn_notice_admin: (d.churn && d.churn.notice_admin) || '', feedback_email: d.feedback_email || '', digest_channel: (d.digest && d.digest.channel) || 'off', slack_token: '', ...gameForm(d.game) }); })
+    api('getSettings').then((d) => { setS(d); setF({ sfdc_sheet_id: d.sfdc_sheet_id, sfdc_tab: d.sfdc_tab, drive_parent_id: d.drive_parent_id, email_domain: d.email_domain, timer_max_hours: d.timer_max_hours, export_sheet_id: (d.export && d.export.sheet_id) || '', churn_sheet_id: (d.churn && d.churn.sheet_id) || '', billing_sheet_id: (d.plan_flag && d.plan_flag.sheet_id) || '', churn_notice_admin: (d.churn && d.churn.notice_admin) || '', feedback_email: d.feedback_email || '', digest_channel: (d.digest && d.digest.channel) || 'off', slack_token: '', ...gameForm(d.game) }); })
       .catch((e) => setErr(e.message));
   }, []);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -327,6 +327,7 @@ export function Settings() {
       </div>
       <div className="tm-settings-grid" style={{ marginTop: 16 }}>
         <ChurnCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
+        <PlanFlagCard s={s} f={f} set={set} onSaved={(d) => setS(d)} />
         <ReleaseCard s={s} />
         <StartFixCard s={s} />
         <IdleCard s={s} onSaved={() => api('getSettings', {}).then((d) => setS(d)).catch(() => {})} />
@@ -412,6 +413,7 @@ function ChurnCard({ s, f, set, onSaved }) {
         <span className={'pill ' + (c.enabled ? 'pp-COMPLETE' : '')}>{c.enabled ? 'On: runs daily' : 'Off'}</span>
         <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Checking…' : 'Preview'}</button>
         {c.enabled && <button className="btn subtle" disabled={!!busy} onClick={turnOff}>Turn off</button>}
+        {c.last && c.last.snapshot && <span className="pill" style={c.last.stale ? { background: '#FEE2E2', color: '#991B1B' } : undefined} title="Newest active plan date in the billing report">Billing data as of {c.last.snapshot}{c.last.stale ? ' (out of date)' : ''}</span>}
         {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.asked || 0} confirmation cards, {(c.last.retention_notices || 0) + (c.last.tbc_notices || 0)} notices</span>}
       </div>
       {plan && (
@@ -435,6 +437,101 @@ function ChurnCard({ s, f, set, onSaved }) {
         {waiting.length === 0 ? <div className="muted small">Nothing is waiting.</div> : (
           <div className="small" style={{ maxHeight: 200, overflow: 'auto' }}>
             {waiting.map((r) => <div key={r.review_id}><span className="mono">{r.org_id}</span> {r.business_name} · waiting {r.days} day{r.days === 1 ? '' : 's'}{r.days >= 3 ? ' (reminder)' : ''}</div>)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+/* ---------------- Possible detach (tax plan ended in billing) ---------------- */
+
+function PlanFlagCard({ s, f, set, onSaved }) {
+  const [plan, setPlan] = React.useState(null);
+  const [orph, setOrph] = React.useState(null);
+  const [result, setResult] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  const c = s.plan_flag || {};
+  async function preview() {
+    setBusy('preview'); setResult(null);
+    try {
+      if ((f.billing_sheet_id || '') !== (c.sheet_id || '')) onSaved(await api('saveSettings', { settings: { billing_sheet_id: f.billing_sheet_id } }));
+      setPlan(await api('planFlagPreview', {}));
+    } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function run() {
+    setBusy('run');
+    try {
+      const r = await mutate({ label: 'possible detach check', what: 'possible detach check', action: 'planFlagRun', payload: {} });
+      setResult(r); setPlan(null);
+      onSaved(await api('getSettings', {}));
+      refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function turnOff() {
+    setBusy('off');
+    try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { plan_flag_enabled: false } } })); toast('success', 'Daily possible-detach check turned off'); } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  async function previewOrphans() {
+    setBusy('orph');
+    try { setOrph(await api('orphanReturnsPreview', {})); } catch (e) { toast('error', e.message); }
+    setBusy('');
+  }
+  async function archiveOrphans() {
+    setBusy('orphrun');
+    try {
+      const r = await mutate({ label: 'archive leftover returns', what: 'archive leftover returns', action: 'archiveOrphanReturns', payload: {} });
+      toast('success', 'Archived ' + r.archived + ' returns'); setOrph(null); refreshAll();
+    } catch (e) { /* toast */ }
+    setBusy('');
+  }
+  return (
+    <div className="det-card" style={{ padding: 20 }}>
+      <h3 className="tm-h3">Possible detach</h3>
+      <p className="muted small">Each day the billing plan report is compared with your active pros. A pro whose tax plan has ended gets a <strong>Possible detach</strong> tag, and a review card goes to their advisor and the admins. <strong>The tag changes nothing else:</strong> the pro is not marked Pending detach and nothing is archived until someone presses Confirm. If the report hasn't refreshed in a few days, nothing is flagged or cleared.</p>
+      <div className="wiz-field"><label className="lbl">Billing plan report link</label><input className="tm-input" value={f.billing_sheet_id || ''} onChange={set('billing_sheet_id')} placeholder="https://docs.google.com/spreadsheets/d/…" />
+        <span className="hint">Needs the tabs "Tax - Data Feed" and optionally "Accounting - Data Feed".</span></div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className={'pill ' + (c.enabled ? 'pp-COMPLETE' : '')}>{c.enabled ? 'On: runs daily' : 'Off'}</span>
+        <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Checking…' : 'Preview'}</button>
+        {c.enabled && <button className="btn subtle" disabled={!!busy} onClick={turnOff}>Turn off</button>}
+        {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.flagged || 0} flagged, {c.last.cleared || 0} cleared{c.last.stale ? ' (report was out of date, nothing changed)' : ''}{c.last.returns_raised ? ', ' + c.last.returns_raised + ' return cards' : ''}</span>}
+        {c.last && c.last.snowflake && c.last.snowflake.present && <span className="pill" style={c.last.snowflake.stale ? { background: '#FEE2E2', color: '#991B1B' } : undefined} title="Weekly Snowflake export, used as a cross-check">Snowflake as of {c.last.snowflake.as_of}{c.last.snowflake.stale ? ' (out of date)' : ''}</span>}
+      </div>
+      {plan && (
+        <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+          <div>
+            Report snapshot {plan.snapshot || 'unknown'}. {plan.warning ? <strong>{plan.warning} </strong> : null}
+            <strong>{plan.to_flag.length}</strong> pros would get the tag and a review card, {plan.to_clear.length} tags would be cleared, {plan.already_flagged} are already flagged. <strong>Nothing is archived or detached by this.</strong>
+          </div>
+          {plan.snowflake && (plan.snowflake.present
+            ? <div className="small">Snowflake export as of {plan.snowflake.as_of || 'unknown'}{plan.snowflake.stale ? ' (out of date, so it is ignored as a cross-check)' : ''}: {plan.snowflake.disagree} of the pros to flag still show active there{plan.snowflake.snowflake_only.length ? ', and ' + plan.snowflake.snowflake_only.length + ' show ended there but are still current in billing (not flagged: ' + plan.snowflake.snowflake_only.slice(0, 8).map((x) => x.org_id).join(', ') + (plan.snowflake.snowflake_only.length > 8 ? '…' : '') + ')' : ''}.</div>
+            : <div className="small muted">No Snowflake export yet: paste it into the SnowflakeTaxFeed tab to add a cross-check.</div>)}
+          {plan.return_cards && (plan.return_cards.to_raise.length > 0 || plan.return_cards.to_withdraw.length > 0) && <div className="small"><strong>{plan.return_cards.to_raise.length}</strong> archived pros with open returns would get a review card ({plan.return_cards.to_raise.map((x) => x.org_id).join(', ')}).</div>}
+          {plan.to_flag.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.to_flag.map((x) => <div key={x.org_id}><span className="mono">{x.org_id}</span> {x.business_name} · tax ended {x.tax_end}</div>)}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" disabled={!!busy || plan.stale} onClick={run}>{busy === 'run' ? 'Flagging…' : plan.to_flag.length ? 'Flag ' + plan.to_flag.length + ' and turn on daily' : 'Turn on daily check'}</button>
+            <button className="btn" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {result && <div className="wb-note" style={{ marginTop: 12 }}>Flagged {result.flagged}, cleared {result.cleared}. The daily check is on. Nothing was archived.</div>}
+      <div style={{ marginTop: 14 }}>
+        <div className="lbl">Returns left open under archived pros</div>
+        <p className="muted small" style={{ marginTop: 0 }}>Archiving a pro used to leave their open returns behind, where they go brown in the Projects list. Preview them, then archive them in one step.</p>
+        <button className="btn" disabled={!!busy} onClick={previewOrphans}>{busy === 'orph' ? 'Checking…' : 'Preview'}</button>
+        {orph && (
+          <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+            <div><strong>{orph.returns.length}</strong> open returns sit under archived pros.</div>
+            {orph.returns.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{orph.returns.map((x) => <div key={x.project_id}><span className="mono">{x.org_id}</span> {x.business_name} · {x.tax_year}</div>)}</div>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" disabled={!!busy || !orph.returns.length} onClick={archiveOrphans}>{busy === 'orphrun' ? 'Archiving…' : 'Archive these ' + orph.returns.length + ' returns'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => setOrph(null)}>Cancel</button>
+            </div>
           </div>
         )}
       </div>

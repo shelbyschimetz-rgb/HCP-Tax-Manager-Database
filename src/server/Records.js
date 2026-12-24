@@ -7,7 +7,9 @@ function proEditable_() {
   return ['org_id', 'row_version', 'created_at', 'created_by', 'updated_at', 'updated_by',
     'archived', 'archived_at', 'archived_by', 'archive_reason', 'intake_state',
     // system-managed: set only by Drive provisioning, inbox claim, and the load balancer
-    'drive_folder_id', 'drive_folder_url', 'onboarding_claimed_by', 'onboarding_claimed_at', 'advisor_assigned_at'].indexOf(c) < 0;
+    'drive_folder_id', 'drive_folder_url', 'onboarding_claimed_by', 'onboarding_claimed_at', 'advisor_assigned_at',
+    // set only by the daily plan-ended check
+    'possible_detach', 'possible_detach_end'].indexOf(c) < 0;
   });
 }
 function projectEditable_() {
