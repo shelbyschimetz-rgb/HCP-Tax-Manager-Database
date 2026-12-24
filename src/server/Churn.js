@@ -22,8 +22,14 @@
  */
 
 function churnTrigger() {
-  if (!Churn.config().enabled) return null;
-  return Churn.run();
+  var out = null;
+  if (Churn.config().enabled) out = Churn.run();
+  if (PlanFlags.config().enabled) {
+    try { PlanFlags.run(); } catch (e) {
+      setProp_(PROP.LAST_PLAN_FLAG, JSON.stringify({ at: nowIso_(), error: String(e && e.message || e) }));
+    }
+  }
+  return out;
 }
 
 var Churn = {
@@ -182,7 +188,7 @@ var Churn = {
     Object.keys(reviews).forEach(function (k) {
       var rv = reviews[k];
       var c = confirmBy[rv.org_id];
-      if (rv.status === 'PENDING' && !(c && c.lost_cases === Number(rv.lost_cases))) {
+      if (rv.source !== 'PLAN' && rv.status === 'PENDING' && !(c && c.lost_cases === Number(rv.lost_cases))) {
         actions.push({ kind: 'CONFIRM', action: 'WITHDRAW', org_id: rv.org_id, business_name: rv.business_name, review_id: rv.review_id });
       }
     });
@@ -257,7 +263,7 @@ var Churn = {
     }
     // pros with a card waiting show as Detach in the lists (also catches cards raised before this existed)
     Locks.withLock(function () {
-      Db.where('CancelReviews', function (r) { return r.status === 'PENDING' && !r.prev_lifecycle; })
+      Db.where('CancelReviews', function (r) { return r.status === 'PENDING' && !r.prev_lifecycle && r.source !== 'PLAN'; })
         .forEach(function (r) { Churn.markDetach_(r.review_id); });
     });
     if (!done.deferred) {
@@ -328,10 +334,12 @@ var Churn = {
     var pro = Db.get('Pros', r.org_id);
     var archivedReturns = [];
     var action = 'ALREADY_ARCHIVED';
+    var plan = r.source === 'PLAN';
+    var reason = plan ? PlanFlags.REASON : Churn.REASON;
     if (pro && !pro.archived) {
-      Pros.archive(r.org_id, Churn.REASON);
+      Pros.archive(r.org_id, reason);
       Db.where('Projects', function (x) { return x.org_id === r.org_id && !x.archived && x.pipeline_status !== 'COMPLETE'; })
-        .forEach(function (x) { archivedReturns.push(Projects.archive(x.project_id, Churn.REASON)); });
+        .forEach(function (x) { archivedReturns.push(Projects.archive(x.project_id, reason)); });
       action = 'ARCHIVE';
     }
     if (pro && pro.lifecycle_status !== 'DETACH') {
@@ -339,8 +347,10 @@ var Churn = {
       Audit.log('PRO', r.org_id, 'Detach confirmed', 'lifecycle_status', pro.lifecycle_status, 'DETACH');
     }
     Notices.resolveOrg(r.org_id);
-    Churn.logDecision_(r, action, archivedReturns.length, action === 'ARCHIVE' ? Churn.REASON : '');
+    // A plan card has no Salesforce case count, so it must not overwrite the ChurnLog row the report dedupes on.
+    if (!plan) Churn.logDecision_(r, action, archivedReturns.length, action === 'ARCHIVE' ? Churn.REASON : '');
     var review = Db.update('CancelReviews', id, { status: 'ARCHIVED', decided_by: me.email, decided_at: nowIso_() });
+    if (plan) PlanFlags.clearOrg_(r.org_id, '');
     return { review: review, pro: Db.get('Pros', r.org_id), projects: archivedReturns };
   },
 
@@ -349,8 +359,11 @@ var Churn = {
     var r = Churn.openReview_(id, me);
     Notices.resolveOrg(r.org_id);
     Churn.restoreLifecycle_(r);
-    Churn.logDecision_(r, 'KEPT', 0, 'Kept by ' + me.email);
-    Audit.log('PRO', r.org_id, 'Cancellation not confirmed, pro kept', 'churn', 'PENDING', 'KEPT');
-    return { review: Db.update('CancelReviews', id, { status: 'KEPT', decided_by: me.email, decided_at: nowIso_() }) };
+    var plan = r.source === 'PLAN';
+    if (!plan) Churn.logDecision_(r, 'KEPT', 0, 'Kept by ' + me.email);
+    Audit.log('PRO', r.org_id, plan ? 'Possible detach reviewed, pro kept' : 'Cancellation not confirmed, pro kept', 'churn', 'PENDING', 'KEPT');
+    var kept = Db.update('CancelReviews', id, { status: 'KEPT', decided_by: me.email, decided_at: nowIso_() });
+    if (plan) PlanFlags.clearOrg_(r.org_id, '');
+    return { review: kept };
   },
 };

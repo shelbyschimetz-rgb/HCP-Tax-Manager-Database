@@ -600,29 +600,38 @@ export function Inbox() {
         const openReturns = projects.filter((p) => p.org_id === r.org_id && !p.archived && p.pipeline_status !== 'COMPLETE').length;
         const days = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000);
         const pro = pros.find((p) => p.org_id === r.org_id);
+        const plan = r.source === 'PLAN';
         async function confirm() {
-          const ok = await confirmDialog('Archive ' + r.business_name + '?', {
+          const ok = await confirmDialog((plan ? 'Detach ' : 'Archive ') + r.business_name + '?', {
             message: 'This archives the pro and ' + openReturns + ' open return' + (openReturns === 1 ? '' : 's') + '. Completed returns stay. You can restore the pro and returns from the Archive page at any time.',
-            ok: 'Confirm cancellation and archive', danger: true,
+            ok: plan ? 'Confirm detach and archive' : 'Confirm cancellation and archive', danger: true,
           });
           if (!ok) return;
           try { await confirmCancellation(r); toast('success', r.business_name + ' archived.'); } catch (e) { refreshAll(); }
         }
         async function keep() {
-          if (await confirmDialog('Keep ' + r.business_name + ' active?', { message: 'Nothing is archived. This stays dismissed until Salesforce shows a new canceled case.', ok: 'Not canceled, keep' })) keepPro(r);
+          if (await confirmDialog('Keep ' + r.business_name + ' active?', { message: plan ? 'Nothing is archived. The Possible detach tag goes away and stays away unless the tax plan end date changes.' : 'Nothing is archived. This stays dismissed until Salesforce shows a new canceled case.', ok: plan ? 'Still a customer, keep' : 'Not canceled, keep' })) keepPro(r);
         }
         return (
-          <div key={r.review_id} className="inbox-card" style={{ borderLeft: '4px solid var(--error-dark, #B91C1C)' }}>
+          <div key={r.review_id} className="inbox-card" style={{ borderLeft: '4px solid ' + (plan ? '#7C3AED' : 'var(--error-dark, #B91C1C)') }}>
             <div style={{ minWidth: 0 }}>
               <div className="biz">{r.business_name || 'Org ' + r.org_id}</div>
               <div className="meta">
-                <span className="pill pp-WFP"><Icon name="flag" size={11} /> Canceled in Salesforce: needs your confirmation</span>
+                {plan
+                  ? <span className="pill possible-detach"><Icon name="flag" size={11} /> Possible detach: tax plan ended</span>
+                  : <span className="pill pp-WFP"><Icon name="flag" size={11} /> Canceled in Salesforce: needs your confirmation</span>}
                 <span>·</span><span className="mono">Org {r.org_id}</span>
                 {pro && pro.assigned_advisor_email && <><span>·</span><span className="muted small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Advisor: <Person email={pro.assigned_advisor_email} /></span></>}
                 <span>·</span><span>{relTime(r.created_at)}</span>
                 {days >= 3 && <span className="pill pp-WFP" title="This has been waiting for a decision"><Icon name="clock" size={11} /> Waiting {days} days</span>}
               </div>
-              <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
+              {plan && (
+                <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
+                  Billing shows this pro no longer has an active tax plan. {r.detail} There may be no Salesforce tax case (losing Accounting ends Tax, and that retention case lives on Accounting). Check Salesforce and the pro before you decide.
+                  <br /><strong>Confirming marks the pro Detach and archives the pro and their {openReturns} open return{openReturns === 1 ? '' : 's'}.</strong> Completed returns stay. It can always be restored from the Archive page.
+                </div>
+              )}
+              {!plan && <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
                 The Salesforce case for this pro is <strong>closed as canceled</strong>. Before you confirm:
                 <ol style={{ margin: '4px 0 6px 18px', padding: 0 }}>
                   <li>Check the case in Salesforce is really closed as canceled.</li>
@@ -631,13 +640,13 @@ export function Inbox() {
                   <li>Flag any issues before archiving.</li>
                 </ol>
                 <strong>Confirming archives the pro and their {openReturns} open return{openReturns === 1 ? '' : 's'}.</strong> Completed returns stay as history. It can always be restored from the Archive page.
-              </div>
+              </div>}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-              <button className="btn danger" onClick={confirm}><Icon name="archive" size={14} /> Confirm: archive this pro</button>
+              <button className="btn danger" onClick={confirm}><Icon name="archive" size={14} /> {plan ? 'Confirm: detach and archive' : 'Confirm: archive this pro'}</button>
               <span style={{ display: 'flex', gap: 6 }}>
                 <button className="btn subtle sm" onClick={() => openRecord('pro', r.org_id)}>View pro</button>
-                <button className="btn sm" onClick={keep}>Not canceled, keep</button>
+                <button className="btn sm" onClick={keep}>{plan ? 'Still a customer, keep' : 'Not canceled, keep'}</button>
               </span>
             </div>
           </div>

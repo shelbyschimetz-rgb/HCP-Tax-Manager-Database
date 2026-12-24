@@ -59,7 +59,17 @@ var API_ACTIONS = {
   /* ---- pros ---- */
   createPro: M(function (p) { return Pros.create(p.fields || {}); }),
   updatePro: M(function (p) { return Pros.update(p.org_id, p.patch || {}, p.row_version); }),
-  archivePro: M(function (p) { return Pros.archive(p.org_id, p.reason); }),
+  // Archiving a pro also archives its open (not Complete) returns unless the caller opts out; Complete returns stay.
+  archivePro: M(function (p) {
+    var pro = Pros.archive(p.org_id, p.reason);
+    var returns = [];
+    if (p.cascade !== false) {
+      Db.where('Projects', function (x) { return x.org_id === p.org_id && !x.archived && x.pipeline_status !== 'COMPLETE'; })
+        .forEach(function (x) { returns.push(Projects.archive(x.project_id, p.reason)); });
+    }
+    PlanFlags.clearOrg_(p.org_id, 'Pro archived');
+    return { pro: pro, projects: returns };
+  }),
   restorePro: M(function (p) { return Pros.restore(p.org_id); }),
   provisionDrive: M(function (p) { return Folders.provisionFolder(p.org_id); }),
 
@@ -162,6 +172,11 @@ var API_ACTIONS = {
   churnPreview: ADMIN_R(function () { var r = Churn.plan(); r.actions = r.actions.filter(function (a) { return a.action === 'ASK' || a.action === 'NOTIFY' || a.action === 'WITHDRAW'; }).slice(0, 400); return r; }),
   // Runs now and turns the daily run on. Locks itself in small batches.
   churnRun: ADMIN_R(function () { setProp_(PROP.CHURN_ENABLED, 'true'); Setup.installTriggers(); return Churn.run(); }),
+  // Possible detach: preview writes nothing; run turns the daily check on and runs it now.
+  planFlagPreview: ADMIN_R(function () { var r = PlanFlags.plan(); r.to_flag = r.to_flag.slice(0, 400); return r; }),
+  planFlagRun: ADMIN_R(function () { setProp_(PROP.PLAN_FLAG_ENABLED, 'true'); Setup.installTriggers(); return PlanFlags.run(); }),
+  orphanReturnsPreview: ADMIN_R(function () { return { returns: PlanFlags.orphans().slice(0, 400) }; }),
+  archiveOrphanReturns: ADMIN_M(function () { return PlanFlags.archiveOrphans(); }),
   runExport: ADMIN_R(function () { Setup.installTriggers(); return Exports.run(); }),
   importApply: ADMIN_M(function (p) { return Migration.apply(p.kind, p.csv, p.options || {}); }),
 };
@@ -413,6 +428,11 @@ var Boot = {
         var last = getProp_(PROP.LAST_CHURN);
         return { sheet_id: c.sheet_id, tab: c.tab, enabled: c.enabled, tbc: c.tbc, notice_admin: c.notice_admin, last: last ? JSON.parse(last) : null };
       })(),
+      plan_flag: (function () {
+        var c = PlanFlags.config();
+        var last = getProp_(PROP.LAST_PLAN_FLAG);
+        return { sheet_id: c.sheet_id, enabled: c.enabled, last: last ? JSON.parse(last) : null };
+      })(),
       url: Boot.url(),
     };
   },
@@ -443,6 +463,11 @@ var Boot = {
         if (cTab) setProp_(PROP.CHURN_TAB, cTab);
       }
     }
+    if ('billing_sheet_id' in s) {
+      var bid = idFrom(s.billing_sheet_id);
+      if (bid) { SpreadsheetApp.openById(bid); setProp_(PROP.BILLING_SHEET_ID, bid); } // fails loudly if not accessible
+    }
+    if ('plan_flag_enabled' in s) setProp_(PROP.PLAN_FLAG_ENABLED, s.plan_flag_enabled ? 'true' : 'false');
     if ('daily_hold_years' in s) {
       var yrs = String(s.daily_hold_years || '').split(/[,\s]+/).filter(Boolean);
       if (yrs.some(function (y) { return !/^\d{4}$/.test(y); })) throw new AppError('Tax years look like 2026, separated by commas.', 'VALIDATION');
