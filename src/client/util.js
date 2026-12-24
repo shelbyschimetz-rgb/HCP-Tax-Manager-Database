@@ -26,14 +26,17 @@ export function defaultTaxYear(iso) {
  * (Complete, archived, or the pro is Pending detach or Detach). Blocked projects count:
  * they need chasing. Tax years that haven't ended count from Jan 1 after them. level 1 = at `cfg.amber` days, level 2 = at `cfg.deep` days.
  */
-export function idleInfo(project, lifecycle, cfg, now) {
+export function idleInfo(project, lifecycle, cfg, now, prior) {
   if (!project || project.archived || project.pipeline_status === 'COMPLETE') return null;
   if (lifecycle === 'PENDING_DETACH' || lifecycle === 'DETACH') return null;
+  // Waiting on an earlier year's return: not idle. Once that return is done, the clock starts from the day it finished.
+  if (prior && prior.blockers && prior.blockers.length) return null;
   const c = cfg || { amber: 45, deep: 60 };
   let last = String(project.last_activity_at || project.stage_changed_at || project.created_at || '').slice(0, 10);
   if (!last) return null;
   // A return for a tax year that hasn't ended can't be prepared yet, so it isn't idle until the year is over:
   // count from Jan 1 of the following year if that is later than the last activity.
+  if (prior && prior.doneAt && prior.doneAt > last) last = prior.doneAt;
   const ty = Number(project.tax_year);
   if (ty) {
     const start = (ty + 1) + '-01-01';
@@ -41,6 +44,37 @@ export function idleInfo(project, lifecycle, cfg, now) {
   }
   const days = Math.floor((new Date((now || TODAY) + 'T12:00:00Z') - new Date(last + 'T12:00:00Z')) / 86400000);
   return { days, level: days >= c.deep ? 2 : days >= c.amber ? 1 : 0 };
+}
+
+/** Filing types that are a return for a year. Amendments, elections, formations and dissolutions never hold up a later year. */
+const RETURN_TYPES = ['F1040_SCHC', 'F1040', 'S_CORP', 'PARTNERSHIP', 'C_CORP', 'UNKNOWN'];
+const isReturn = (p) => !p.filing_type || RETURN_TYPES.includes(p.filing_type);
+const isOpen = (p) => !p.archived && p.pipeline_status !== 'COMPLETE';
+
+/**
+ * Which earlier-year returns for the same pro are still open, for each project. Returns a function
+ * (project) => { blockers: [earlier open projects, oldest year first], doneAt: 'YYYY-MM-DD' | '' } or null.
+ * A project is held only if it is itself an open return; an earlier return that is complete, archived,
+ * or not a return (amendment, election, formation, dissolution) does not hold anything up.
+ * doneAt is the latest day an earlier return finished, so the idle clock of a freed project starts there.
+ */
+export function priorYearIndex(projects) {
+  const byOrg = {};
+  (projects || []).forEach((p) => { if (p && p.org_id) (byOrg[p.org_id] || (byOrg[p.org_id] = [])).push(p); });
+  return (project) => {
+    const ty = Number(project && project.tax_year);
+    if (!project || !ty || !isOpen(project) || !isReturn(project)) return null;
+    const earlier = (byOrg[project.org_id] || []).filter((x) => x.project_id !== project.project_id && isReturn(x) && Number(x.tax_year) && Number(x.tax_year) < ty);
+    if (!earlier.length) return null;
+    const blockers = earlier.filter(isOpen).sort((a, b) => Number(a.tax_year) - Number(b.tax_year) || String(a.project_id).localeCompare(String(b.project_id)));
+    let doneAt = '';
+    earlier.forEach((x) => {
+      if (x.pipeline_status !== 'COMPLETE' || x.archived) return;
+      const d = String(x.stage_changed_at || '').slice(0, 10);
+      if (d > doneAt) doneAt = d;
+    });
+    return { blockers, doneAt };
+  };
 }
 
 export function label(kind, value) {

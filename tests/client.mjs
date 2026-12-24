@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { applyListOps } from '../src/client/listops.js';
 import { parse, format } from '../src/client/router.js';
 import * as store from '../src/client/store.js';
-import { churnPlanCSV, isWaiting, defaultTaxYear, idleInfo } from '../src/client/util.js';
+import { churnPlanCSV, isWaiting, defaultTaxYear, idleInfo, priorYearIndex } from '../src/client/util.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -47,6 +47,40 @@ test('idle projects: a tax year that has not ended counts from Jan 1 after it', 
   assert.equal(idleInfo(p({ tax_year: 2027 }), 'ACTIVE_PROJECT', cfg, '2027-03-02').level, 0, 'TY2027 waits until 2028');
   assert.equal(idleInfo(p({ last_activity_at: '2027-02-01T00:00:00Z' }), 'ACTIVE_PROJECT', cfg, '2027-03-10').level, 0, 'later activity wins');
   assert.equal(idleInfo(p({ tax_year: 2025 }), 'ACTIVE_PROJECT', cfg, '2026-12-22').level, 2, 'older years unchanged');
+});
+
+test('prior-year dependency: later years wait on an earlier open return, and it ends when that is done', () => {
+  const P = (id, org, ty, o) => ({ project_id: id, org_id: org, tax_year: ty, filing_type: 'F1040_SCHC', pipeline_status: 'PREP', ...o });
+  const all = [P('a22', '1', 2022), P('a23', '1', 2023), P('a24', '1', 2024), P('a25', '1', 2025), P('b25', '2', 2025)];
+  const prior = priorYearIndex(all);
+  assert.equal(prior(all[0]), null, 'the oldest return waits on nothing');
+  assert.deepEqual(prior(all[1]).blockers.map((x) => x.project_id), ['a22']);
+  assert.deepEqual(prior(all[3]).blockers.map((x) => x.project_id), ['a22', 'a23', 'a24'], 'every earlier open year, oldest first');
+  assert.equal(prior(all[4]), null, 'another pro is unaffected');
+  // earlier year done or archived: not a blocker
+  const done = [P('a22', '1', 2022, { pipeline_status: 'COMPLETE', stage_changed_at: '2026-12-10T00:00:00Z' }), P('a23', '1', 2023), P('a24', '1', 2024, { archived: true })];
+  const p2 = priorYearIndex(done);
+  assert.equal(p2(done[1]).blockers.length, 0);
+  assert.equal(p2(done[1]).doneAt, '2026-12-10');
+  // amendments and elections do not hold up a later year; and they are never held themselves
+  const odd = [P('x22', '1', 2022, { filing_type: 'AMENDMENT' }), P('x23', '1', 2023), P('x24', '1', 2024, { filing_type: 'S_CORP_ELECTION' })];
+  const p3 = priorYearIndex(odd);
+  assert.equal(p3(odd[1]), null);
+  assert.equal(p3(odd[2]), null);
+  // a finished or archived return is never "waiting"
+  assert.equal(prior({ ...all[1], pipeline_status: 'COMPLETE' }), null);
+  assert.equal(prior({ ...all[1], archived: true }), null);
+});
+
+test('idle projects: a return waiting on an earlier year is not idle, and its clock starts the day that one finished', () => {
+  const cfg = { amber: 45, deep: 60 };
+  const NOW = '2026-12-22';
+  const old = { pipeline_status: 'PREP', last_activity_at: '2025-01-01T00:00:00Z', tax_year: 2023 };
+  assert.equal(idleInfo(old, 'ACTIVE_PROJECT', cfg, NOW).level, 2, 'no dependency: brown as before');
+  assert.equal(idleInfo(old, 'ACTIVE_PROJECT', cfg, NOW, { blockers: [{ tax_year: 2022 }], doneAt: '' }), null, 'waiting: not idle');
+  assert.equal(idleInfo(old, 'ACTIVE_PROJECT', cfg, NOW, { blockers: [], doneAt: '2026-12-10' }).level, 0, 'freed 12 days ago: fresh clock');
+  assert.equal(idleInfo(old, 'ACTIVE_PROJECT', cfg, NOW, { blockers: [], doneAt: '2026-11-01' }).level, 1, 'freed 51 days ago: counts from then');
+  assert.equal(idleInfo({ ...old, last_activity_at: '2026-12-20T00:00:00Z' }, 'ACTIVE_PROJECT', cfg, NOW, { blockers: [], doneAt: '2026-11-01' }).level, 0, 'later activity wins');
 });
 
 const rows = [

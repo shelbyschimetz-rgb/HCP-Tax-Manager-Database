@@ -3,7 +3,7 @@ import React from 'react';
 import { Icon, Avatar, AvatarStack, Pill, ProgressBar, Popover, Modal, askText, confirmDialog, enumOptions, Person } from './ui.jsx';
 import { useStore, savePrefs, createPro, createProject, updateProject, toast, refreshAll, api } from './store.js';
 import { useRoute, patchRoute } from './router.js';
-import { label, dueClass, fmtDue, today, defaultTaxYear, idleInfo, readFileText, cx } from './util.js';
+import { label, dueClass, fmtDue, today, defaultTaxYear, idleInfo, priorYearIndex, readFileText, cx } from './util.js';
 import { useOpenRecord, setListOrder } from './nav.js';
 import { applyListOps } from './listops.js';
 
@@ -359,7 +359,7 @@ function riskLevel(r) {
   return r.complexity === 'HIGH' ? 'High' : r.complexity === 'MED' ? 'Medium' : r.complexity === 'LOW' ? 'Low' : '';
 }
 
-function projColumns(personName, prosBy, idleOf, flagBy) {
+function projColumns(personName, prosBy, idleOf, priorOf, flagBy) {
   return [
     {
       key: 'project_id', label: 'Project', pinned: true, width: 240, sortVal: (r) => r.business_name, text: (r) => r.business_name + ' ' + r.project_id,
@@ -368,6 +368,7 @@ function projColumns(personName, prosBy, idleOf, flagBy) {
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.business_name}</span>
             {prosBy && (prosBy[r.org_id] === 'PENDING_DETACH' || prosBy[r.org_id] === 'DETACH') && <Pill kind="lifecycle" value={prosBy[r.org_id]} />}
+            {priorOf && (() => { const pr = priorOf(r); return pr && pr.blockers.length ? <span className="pill waiting-prior" title={'Waiting on the earlier-year return: ' + pr.blockers.map((b) => 'TY' + b.tax_year + ' (' + label('PIPELINE_STATUS', b.pipeline_status) + ')').join(', ') + '. Not counted as idle until it is done.'}>Waiting on TY{pr.blockers[0].tax_year}{pr.blockers.length > 1 ? ' +' + (pr.blockers.length - 1) : ''}</span> : null; })()}
             {flagBy && <PossibleDetach text={flagBy[r.org_id]} />}
             {idleOf && (() => { const i = idleOf(r); return i && i.level ? <span className={'pill idle-' + i.level} title={'No activity in ' + i.days + ' days'}>{i.days}d idle</span> : null; })()}
           </span>
@@ -414,8 +415,9 @@ export function ProjectsList() {
   const prefs = useStore((s) => s.prefs);
   const personName = usePersonName();
   const staleCfg = useStore((s) => s.stale) || { amber: 45, deep: 60 };
-  const idleOf = React.useCallback((r) => idleInfo(r, prosBy[r.org_id], staleCfg), [prosBy, staleCfg.amber, staleCfg.deep]);
-  const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf, flagBy), [personName, prosBy, idleOf, flagBy]);
+  const priorOf = React.useMemo(() => priorYearIndex(all), [all]);
+  const idleOf = React.useCallback((r) => idleInfo(r, prosBy[r.org_id], staleCfg, undefined, priorOf(r)), [prosBy, staleCfg.amber, staleCfg.deep, priorOf]);
+  const columns = React.useMemo(() => projColumns(personName, prosBy, idleOf, priorOf, flagBy), [personName, prosBy, idleOf, priorOf, flagBy]);
   const [idleOnly, setIdleOnly] = React.useState(false);
   const [st, setSt, route] = useListState({ sort: { col: 'filing_deadline', dir: 'asc' }, group: 'pipeline_status' });
   const openRecord = useOpenRecord();
@@ -479,7 +481,7 @@ export function ProjectsList() {
           <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#FFF1CC', border: '1px solid #EBCB78' }} />
           Amber = no activity in {staleCfg.amber}+ days.
           <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: '#D6B38C', border: '1px solid #9C6B3A' }} />
-          Brown = {staleCfg.deep}+ days. Left out: Complete, archived, detached pros, and tax years that haven't ended yet (they start counting on Jan 1 after).
+          Brown = {staleCfg.deep}+ days. Left out: Complete, archived, detached pros, returns waiting on an earlier year's return (they start counting the day that one is done), and tax years that haven't ended yet (they start counting on Jan 1 after).
         </span>
         <button className={'btn sm' + (idleOnly ? ' primary' : '')} onClick={() => setIdleOnly(!idleOnly)} title="Show only projects with no recent activity">
           {staleCount} stale{idleOnly ? ' · showing only these (click to show all)' : ''}
