@@ -1900,6 +1900,73 @@ test('archiving a pro also archives its open returns unless told not to; leftove
   assert.equal(gas.call('orphanReturnsPreview', {}).returns.length, 0);
 });
 
+
+test('snowflake tab: created by setup, cross-check note on the card, stale warning, never flags on its own', () => {
+  const gas = fresh();
+  const ss = gas.spreadsheet();
+  const tab = ss.getSheetByName('SnowflakeTaxFeed');
+  assert.ok(tab, 'setup creates the Snowflake tab');
+  assert.deepEqual(tab.data[0], ['ORG_ID', 'PLAN_FAMILY', 'STARTED_ON', 'ENDED_ON', 'IS_ACTIVE', 'CANCELED_FLAG', 'CANCELLATION_TYPE', 'CANCELED_BY', 'PLAN_NAME_AT_CHURN', 'AS_OF']);
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const today = iso(new Date());
+  const ago = (n) => iso(new Date(Date.now() - n * 86400000));
+  ['41', '42', '43'].forEach(o => gas.call('createPro', { fields: { org_id: o, business_name: 'Co ' + o, assigned_advisor_email: ADV_A } }));
+  const H = ['Organization ID', 'Plan Name', 'Plan Type', 'Plan Start Date', 'Plan End Date', 'Status'];
+  const bid = gas.addSpreadsheet('Billing', [{ name: 'Tax - Data Feed', data: [H,
+    [41, 'Tax', 'x', '2025-01-01', ago(40), 'Historical'],   // ended in billing, Snowflake agrees
+    [42, 'Tax', 'x', '2025-01-01', ago(30), 'Historical'],   // ended in billing, Snowflake says active
+    [43, 'Tax', 'x', '2025-01-01', today, 'Current'],        // current in billing, Snowflake says ended
+  ] }]);
+  gas.call('saveSettings', { settings: { billing_sheet_id: bid } });
+  // no data yet: no cross-check, nothing breaks
+  let pv = gas.call('planFlagPreview', {});
+  assert.equal(pv.snowflake.present, false);
+  const asOf = ago(1) + ' 07:45:30.000 -0800';
+  const row = (o, active, ended, type) => [o, 'Tax', '2025-01-01', ended, active, active ? 0 : 1, type, '', '', asOf];
+  tab.data.push(row(41, 0, ago(40), 'Product Removed'), row(42, 1, '', ''), row(43, 0, ago(5), 'SaaS Churn'));
+  pv = gas.call('planFlagPreview', {});
+  assert.equal(pv.snowflake.present, true); assert.equal(pv.snowflake.stale, false);
+  assert.deepEqual(pv.to_flag.map(c => c.org_id).sort(), ['41', '42'], 'flags follow billing only');
+  assert.match(pv.to_flag.find(c => c.org_id === '41').detail, /Snowflake agrees/);
+  assert.match(pv.to_flag.find(c => c.org_id === '42').detail, /Snowflake shows the tax plan still active/);
+  assert.equal(pv.snowflake.disagree, 1);
+  assert.deepEqual(pv.snowflake.snowflake_only.map(x => x.org_id), ['43']);
+  // a week-old export is still fine, a 12-day-old one warns but does not stop the flag
+  tab.data.forEach((r, i) => { if (i) r[9] = ago(12) + ' 07:45:30.000 -0800'; });
+  pv = gas.call('planFlagPreview', {});
+  assert.equal(pv.snowflake.stale, true); assert.match(pv.snowflake.warning, /out of date/);
+  assert.equal(pv.to_flag.length, 2);
+});
+
+test('returns left under archived pros get a review card; confirm archives them, keep leaves them, no card once none are left', () => {
+  const gas = fresh();
+  ['51', '52', '53'].forEach(o => gas.call('createPro', { fields: { org_id: o, business_name: 'Co ' + o, assigned_advisor_email: ADV_A } }));
+  const mk = (o, y) => gas.call('createProject', { fields: { org_id: o, filing_type: 'F1040', tax_year: y } }).project;
+  const a1 = mk('51', YR - 1), a2 = mk('51', YR - 2), p52 = mk('52', YR - 1), c = mk('53', YR - 1);
+  ['51', '52'].forEach(o => gas.call('archivePro', { org_id: o, reason: 'hand archived', cascade: false }));
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const bid = gas.addSpreadsheet('Billing', [{ name: 'Tax - Data Feed', data: [['Organization ID', 'Plan Name', 'Plan Type', 'Plan Start Date', 'Plan End Date', 'Status'], [53, 'Tax', 'x', '2025-01-01', iso(new Date()), 'Current']] }]);
+  gas.call('saveSettings', { settings: { billing_sheet_id: bid } });
+  const pv = gas.call('planFlagPreview', {});
+  assert.deepEqual(pv.return_cards.to_raise.map(x => x.org_id).sort(), ['51', '52']);
+  assert.match(pv.return_cards.to_raise.find(x => x.org_id === '51').detail, /2 open returns/);
+  assert.equal(gas.call('bootstrap', {}).cancel_reviews.length, 0, 'preview writes nothing');
+  const r = gas.call('planFlagRun', {});
+  assert.equal(r.returns_raised, 2);
+  assert.equal(gas.call('planFlagRun', {}).returns_raised, 0, 'not raised twice');
+  const cards = gas.call('bootstrap', {}, ADV_A).cancel_reviews.filter(x => x.source === 'RETURNS');
+  assert.equal(cards.length, 2, 'the advisor sees them');
+  const c51 = cards.find(x => x.org_id === '51'), c52 = cards.find(x => x.org_id === '52');
+  gas.call('confirmCancellation', { id: c51.review_id }, ADV_A);
+  let bt = gas.call('bootstrap', {});
+  assert.ok([a1, a2].every(x => bt.projects.find(p => p.project_id === x.project_id).archived), 'its returns are archived');
+  assert.ok(!bt.projects.find(p => p.project_id === c.project_id).archived, 'other pros untouched');
+  gas.call('keepPro', { id: c52.review_id }, ADV_A);
+  bt = gas.call('bootstrap', {});
+  assert.ok(!bt.projects.find(p => p.project_id === p52.project_id).archived, 'kept: left open');
+  assert.equal(gas.call('planFlagPreview', {}).return_cards.to_raise.length, 0, 'a kept card is not raised again');
+});
+
 /* ------------------------------------------------------------------ */
 
 let failed = 0;

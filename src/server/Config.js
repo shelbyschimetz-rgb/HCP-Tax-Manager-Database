@@ -140,6 +140,12 @@ var SCHEMA = {
     cols: ['review_id', 'org_id', 'business_name', 'lost_cases', 'status', 'created_at', 'decided_by', 'decided_at', 'note', 'prev_lifecycle', 'source', 'detail'],
     types: { lost_cases: 'n' },
   },
+  // Weekly Snowflake export, pasted in by a person (header row matches the CSV exactly). Read-only for the app.
+  SnowflakeTaxFeed: {
+    key: 'ORG_ID',
+    cols: ['ORG_ID', 'PLAN_FAMILY', 'STARTED_ON', 'ENDED_ON', 'IS_ACTIVE', 'CANCELED_FLAG', 'CANCELLATION_TYPE', 'CANCELED_BY', 'PLAN_NAME_AT_CHURN', 'AS_OF'],
+    types: {},
+  },
   Notices: {
     key: 'notice_id',
     cols: ['notice_id', 'recipient_email', 'kind', 'org_id', 'business_name', 'message', 'created_at', 'dismissed_at'],
