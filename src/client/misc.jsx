@@ -600,8 +600,14 @@ export function Inbox() {
         const openReturns = projects.filter((p) => p.org_id === r.org_id && !p.archived && p.pipeline_status !== 'COMPLETE').length;
         const days = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000);
         const pro = pros.find((p) => p.org_id === r.org_id);
-        const plan = r.source === 'PLAN';
+        const ret = r.source === 'RETURNS';
+        const plan = r.source === 'PLAN' || ret;
         async function confirm() {
+          if (ret) {
+            if (!(await confirmDialog('Archive the open returns for ' + r.business_name + '?', { message: 'The pro is already archived. This archives its ' + openReturns + ' open return' + (openReturns === 1 ? '' : 's') + ' and marks the pro Detach. Completed returns stay. You can restore them from the Archive page.', ok: 'Confirm: archive these returns', danger: true }))) return;
+            try { await confirmCancellation(r); toast('success', 'Returns archived for ' + r.business_name + '.'); } catch (e) { refreshAll(); }
+            return;
+          }
           const ok = await confirmDialog((plan ? 'Detach ' : 'Archive ') + r.business_name + '?', {
             message: 'This archives the pro and ' + openReturns + ' open return' + (openReturns === 1 ? '' : 's') + '. Completed returns stay. You can restore the pro and returns from the Archive page at any time.',
             ok: plan ? 'Confirm detach and archive' : 'Confirm cancellation and archive', danger: true,
@@ -610,6 +616,7 @@ export function Inbox() {
           try { await confirmCancellation(r); toast('success', r.business_name + ' archived.'); } catch (e) { refreshAll(); }
         }
         async function keep() {
+          if (ret) { if (await confirmDialog('Leave the returns open?', { message: 'Nothing is archived. This card is dismissed.', ok: 'Leave them open' })) keepPro(r); return; }
           if (await confirmDialog('Keep ' + r.business_name + ' active?', { message: plan ? 'Nothing is archived. The Possible detach tag goes away and stays away unless the tax plan end date changes.' : 'Nothing is archived. This stays dismissed until Salesforce shows a new canceled case.', ok: plan ? 'Still a customer, keep' : 'Not canceled, keep' })) keepPro(r);
         }
         return (
@@ -617,7 +624,9 @@ export function Inbox() {
             <div style={{ minWidth: 0 }}>
               <div className="biz">{r.business_name || 'Org ' + r.org_id}</div>
               <div className="meta">
-                {plan
+                {ret
+                  ? <span className="pill possible-detach"><Icon name="flag" size={11} /> Archived pro, returns still open</span>
+                  : plan
                   ? <span className="pill possible-detach"><Icon name="flag" size={11} /> Possible detach: tax plan ended</span>
                   : <span className="pill pp-WFP"><Icon name="flag" size={11} /> Canceled in Salesforce: needs your confirmation</span>}
                 <span>·</span><span className="mono">Org {r.org_id}</span>
@@ -625,7 +634,13 @@ export function Inbox() {
                 <span>·</span><span>{relTime(r.created_at)}</span>
                 {days >= 3 && <span className="pill pp-WFP" title="This has been waiting for a decision"><Icon name="clock" size={11} /> Waiting {days} days</span>}
               </div>
-              {plan && (
+              {ret && (
+                <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
+                  This pro was archived, but {r.detail || 'some returns are still open'} They keep showing in the Projects list and turn brown. Look at them with <strong>View pro</strong> before you decide.
+                  <br /><strong>Confirming archives the {openReturns} open return{openReturns === 1 ? '' : 's'} and marks the pro Detach.</strong> Completed returns stay. It can always be restored from the Archive page.
+                </div>
+              )}
+              {plan && !ret && (
                 <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
                   Billing shows this pro no longer has an active tax plan. {r.detail} There may be no Salesforce tax case (losing Accounting ends Tax, and that retention case lives on Accounting). Check Salesforce and the pro before you decide.
                   <br /><strong>Confirming marks the pro Detach and archives the pro and their {openReturns} open return{openReturns === 1 ? '' : 's'}.</strong> Completed returns stay. It can always be restored from the Archive page.
@@ -643,10 +658,10 @@ export function Inbox() {
               </div>}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-              <button className="btn danger" onClick={confirm}><Icon name="archive" size={14} /> {plan ? 'Confirm: detach and archive' : 'Confirm: archive this pro'}</button>
+              <button className="btn danger" onClick={confirm}><Icon name="archive" size={14} /> {ret ? 'Confirm: archive these returns' : plan ? 'Confirm: detach and archive' : 'Confirm: archive this pro'}</button>
               <span style={{ display: 'flex', gap: 6 }}>
                 <button className="btn subtle sm" onClick={() => openRecord('pro', r.org_id)}>View pro</button>
-                <button className="btn sm" onClick={keep}>{plan ? 'Still a customer, keep' : 'Not canceled, keep'}</button>
+                <button className="btn sm" onClick={keep}>{ret ? 'Leave them open' : plan ? 'Still a customer, keep' : 'Not canceled, keep'}</button>
               </span>
             </div>
           </div>

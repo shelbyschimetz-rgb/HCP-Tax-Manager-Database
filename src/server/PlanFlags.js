@@ -16,6 +16,8 @@
 
 var PlanFlags = {
   STALE_DAYS: 4,
+  SNOW_STALE_DAYS: 9, // the Snowflake export is weekly: a week plus two days of slack
+  SNOW_TAB: 'SnowflakeTaxFeed',
   REASON: 'Churned: tax plan ended in billing (confirmed in Tax Manager)',
 
   config: function () {
@@ -77,6 +79,49 @@ var PlanFlags = {
     return { tax: tax.by, acct: acct.by, snapshot: tax.newest };
   },
 
+
+  /** The weekly Snowflake export (a tab in this database). Optional: absent or empty means no cross-check. */
+  readSnow_: function () {
+    var out = { present: false, rows: 0, by: {}, as_of: '', stale: false, warning: '' };
+    var sh;
+    try { sh = SpreadsheetApp.openById(getProp_(PROP.DB_ID)).getSheetByName(PlanFlags.SNOW_TAB); } catch (e) { sh = null; }
+    if (!sh || sh.getLastRow() < 2) return out;
+    var values = sh.getDataRange().getValues();
+    var norm = values[0].map(function (h) { return String(h).trim().toLowerCase().replace(/[_-]/g, ' ').replace(/\s+/g, ' '); });
+    var col = function (n) { return norm.indexOf(n); };
+    var cOrg = col('org id'), cEnd = col('ended on'), cAct = col('is active'), cType = col('cancellation type'), cBy = col('canceled by'), cAsOf = col('as of');
+    if (cOrg < 0 || cAct < 0) { out.warning = 'The Snowflake tab needs ORG_ID and IS_ACTIVE columns.'; return out; }
+    for (var r = 1; r < values.length; r++) {
+      var row = values[r];
+      var org = String(row[cOrg] == null ? '' : row[cOrg]).trim().replace(/\.0+$/, '');
+      if (!/^\d+$/.test(org)) continue;
+      out.by[org] = {
+        active: String(row[cAct]).trim() === '1' || String(row[cAct]).trim().toLowerCase() === 'true',
+        ended: cEnd >= 0 ? PlanFlags.iso_(row[cEnd]) : '',
+        type: cType >= 0 ? String(row[cType] || '').trim() : '',
+        by: cBy >= 0 ? String(row[cBy] || '').trim() : '',
+      };
+      out.rows++;
+      var a = cAsOf >= 0 ? PlanFlags.iso_(row[cAsOf]) : '';
+      if (a > out.as_of) out.as_of = a;
+    }
+    out.present = out.rows > 0;
+    if (out.present && (!out.as_of || PlanFlags.daysBetween_(out.as_of, todayIso_()) > PlanFlags.SNOW_STALE_DAYS)) {
+      out.stale = true;
+      out.warning = 'The Snowflake export looks out of date (as of ' + (out.as_of || 'unknown') + '). It is only a cross-check, so flags still follow the billing report.';
+    }
+    return out;
+  },
+
+  /** One short sentence about what Snowflake says for this org (empty when there is nothing to say). */
+  snowNote_: function (snow, orgId) {
+    if (!snow.present) return '';
+    var s = snow.by[orgId];
+    if (!s) return 'Snowflake has no tax plan on record for this pro.';
+    if (s.active) return 'Snowflake shows the tax plan still active.';
+    return 'Snowflake agrees: tax plan ended' + (s.ended ? ' ' + s.ended : '') + (s.type ? ' (' + s.type + (s.by ? ', canceled by ' + s.by : '') + ')' : '') + '.';
+  },
+
   daysBetween_: function (a, b) {
     return Math.floor((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
   },
@@ -90,18 +135,19 @@ var PlanFlags = {
     return out;
   },
 
-  detail_: function (taxEnd, acct, caseRow, snapshot) {
+  detail_: function (taxEnd, acct, caseRow, snapshot, snowNote) {
     var s = 'Tax plan ended ' + taxEnd + '. ';
     s += !acct || !acct.rows ? 'No accounting plan on record.' : acct.current ? 'Accounting is still active.' : 'Accounting ended ' + (acct.lastEnd || '(date unknown)') + '.';
     if (caseRow && caseRow.lastSaved > 0 && taxEnd && caseRow.lastSaved < Date.parse(taxEnd + 'T23:59:59Z')) {
       s += ' A Salesforce retention case was saved before the plan ended.';
     }
     if (snapshot) s += ' (Billing data as of ' + snapshot + '.)';
+    if (snowNote) s += ' ' + snowNote;
     return s;
   },
 
   /** Active pros whose tax plan has no Current row in the billing feed. */
-  candidates_: function (feed) {
+  candidates_: function (feed, snow) {
     var notes = PlanFlags.caseNotes_();
     var out = {};
     Db.list('Pros').forEach(function (pro) {
@@ -109,7 +155,8 @@ var PlanFlags = {
       if (pro.lifecycle_status === 'DETACH' || pro.lifecycle_status === 'PENDING_DETACH') return;
       var t = feed.tax[pro.org_id];
       if (!t || !t.rows || t.current) return; // never had tax (onboarding) or still active
-      out[pro.org_id] = { org_id: pro.org_id, business_name: pro.business_name, tax_end: t.lastEnd, detail: PlanFlags.detail_(t.lastEnd, feed.acct[pro.org_id], notes[pro.org_id], feed.snapshot) };
+      out[pro.org_id] = { org_id: pro.org_id, business_name: pro.business_name, tax_end: t.lastEnd, detail: PlanFlags.detail_(t.lastEnd, feed.acct[pro.org_id], notes[pro.org_id], feed.snapshot, PlanFlags.snowNote_(snow, pro.org_id)),
+        snow_disagrees: !!(snow && snow.present && snow.by[pro.org_id] && snow.by[pro.org_id].active) };
     });
     return out;
   },
@@ -117,13 +164,16 @@ var PlanFlags = {
   /** What a run would do now. No writes. */
   plan: function () {
     var feed = PlanFlags.read();
-    var res = { snapshot: feed.snapshot, stale: false, warning: '', to_flag: [], to_clear: [], already_flagged: 0, decided: 0, returns_open: 0 };
+    var snow = PlanFlags.readSnow_();
+    var res = { snapshot: feed.snapshot, stale: false, warning: '', to_flag: [], to_clear: [], already_flagged: 0, decided: 0, returns_open: 0,
+      snowflake: { present: snow.present, rows: snow.rows, as_of: snow.as_of, stale: snow.stale, warning: snow.warning, disagree: 0, snowflake_only: [] },
+      return_cards: PlanFlags.returnCards_() };
     if (!feed.snapshot || PlanFlags.daysBetween_(feed.snapshot, todayIso_()) > PlanFlags.STALE_DAYS) {
       res.stale = true;
       res.warning = 'The billing feed looks stale (newest active plan date: ' + (feed.snapshot || 'none') + '). Nothing will be flagged or cleared until it refreshes.';
       return res;
     }
-    var cands = PlanFlags.candidates_(feed);
+    var cands = PlanFlags.candidates_(feed, snow);
     var reviews = {};
     Db.list('CancelReviews').forEach(function (r) { reviews[r.review_id] = r; });
     var open = {};
@@ -134,7 +184,7 @@ var PlanFlags = {
       c.review_id = id;
       c.open_returns = open[o] || 0;
       var rv = reviews[id];
-      if (!rv) { res.to_flag.push(c); res.returns_open += c.open_returns; }
+      if (!rv) { res.to_flag.push(c); res.returns_open += c.open_returns; if (c.snow_disagrees) res.snowflake.disagree++; }
       else if (rv.status === 'PENDING') res.already_flagged++;
       else res.decided++;
     });
@@ -143,14 +193,47 @@ var PlanFlags = {
       var c = cands[pro.org_id];
       if (pro.archived || !c || c.tax_end !== pro.possible_detach_end) res.to_clear.push({ org_id: pro.org_id, business_name: pro.business_name });
     });
+    // Snowflake says ended but billing still shows a current plan: not flagged, just worth a look.
+    if (snow.present) {
+      Db.list('Pros').forEach(function (pro) {
+        if (pro.archived || pro.lifecycle_status === 'DETACH' || pro.lifecycle_status === 'PENDING_DETACH') return;
+        var t = feed.tax[pro.org_id], sv = snow.by[pro.org_id];
+        if (t && t.current && sv && !sv.active && res.snowflake.snowflake_only.length < 100) {
+          res.snowflake.snowflake_only.push({ org_id: pro.org_id, business_name: pro.business_name, ended: sv.ended, type: sv.type });
+        }
+      });
+    }
     return res;
+  },
+
+  /** Archived pros that still have open returns: one card per pro, so the advisor confirms them like a detach. */
+  returnCards_: function () {
+    var by = {};
+    PlanFlags.orphans().forEach(function (o) {
+      var g = by[o.org_id] || (by[o.org_id] = { org_id: o.org_id, business_name: o.business_name, years: [] });
+      g.years.push(o.tax_year);
+    });
+    var out = { to_raise: [], to_withdraw: [], already: 0 };
+    Object.keys(by).forEach(function (o) {
+      var g = by[o], id = 'RET-' + o;
+      g.review_id = id;
+      g.detail = g.years.length + ' open return' + (g.years.length === 1 ? '' : 's') + ' (' + g.years.sort().join(', ') + ') still sit under this archived pro.';
+      var rv = Db.get('CancelReviews', id);
+      if (!rv) out.to_raise.push(g);
+      else if (rv.status === 'PENDING') out.already++;
+    });
+    Db.where('CancelReviews', function (r) { return r.source === 'RETURNS' && r.status === 'PENDING' && !by[r.org_id]; })
+      .forEach(function (r) { out.to_withdraw.push({ org_id: r.org_id, review_id: r.review_id }); });
+    return out;
   },
 
   /** Tag the pros and raise the review cards. Archives nothing. */
   run: function () {
     Db.clearCache();
     var p = PlanFlags.plan();
-    var result = { at: nowIso_(), snapshot: p.snapshot, stale: p.stale, flagged: 0, cleared: 0, already_flagged: p.already_flagged, warning: p.warning };
+    var result = { at: nowIso_(), snapshot: p.snapshot, stale: p.stale, flagged: 0, cleared: 0, already_flagged: p.already_flagged, warning: p.warning,
+      returns_raised: 0, returns_withdrawn: 0, snowflake: { as_of: p.snowflake.as_of, stale: p.snowflake.stale, present: p.snowflake.present, disagree: p.snowflake.disagree } };
+    PlanFlags.raiseReturnCards_(p.return_cards, result);
     if (p.stale) { setProp_(PROP.LAST_PLAN_FLAG, JSON.stringify(result)); return result; }
     var CHUNK = 10, t0 = Date.now();
     for (var i = 0; i < p.to_flag.length; i += CHUNK) {
@@ -174,6 +257,25 @@ var PlanFlags = {
     });
     setProp_(PROP.LAST_PLAN_FLAG, JSON.stringify(result));
     return result;
+  },
+
+  /** Raise or withdraw the cards for returns left under archived pros. Archives nothing. */
+  raiseReturnCards_: function (rc, result) {
+    Locks.withLock(function () {
+      rc.to_raise.forEach(function (g) {
+        if (Db.get('CancelReviews', g.review_id)) return;
+        Db.insert('CancelReviews', {
+          review_id: g.review_id, org_id: g.org_id, business_name: g.business_name, lost_cases: 0, status: 'PENDING',
+          created_at: nowIso_(), decided_by: '', decided_at: '', note: '', source: 'RETURNS', detail: g.detail,
+        });
+        Audit.log('PRO', g.org_id, 'Review card raised: ' + g.detail, 'returns_review', '', 'PENDING');
+        result.returns_raised++;
+      });
+      rc.to_withdraw.forEach(function (w) {
+        Db.update('CancelReviews', w.review_id, { status: 'WITHDRAWN', decided_at: nowIso_(), note: 'No open returns left under this pro' });
+        result.returns_withdrawn++;
+      });
+    });
   },
 
   /** Remove the tag and withdraw any waiting plan card for this pro. */

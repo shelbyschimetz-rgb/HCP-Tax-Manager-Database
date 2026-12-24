@@ -499,7 +499,8 @@ function PlanFlagCard({ s, f, set, onSaved }) {
         <span className={'pill ' + (c.enabled ? 'pp-COMPLETE' : '')}>{c.enabled ? 'On: runs daily' : 'Off'}</span>
         <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Checking…' : 'Preview'}</button>
         {c.enabled && <button className="btn subtle" disabled={!!busy} onClick={turnOff}>Turn off</button>}
-        {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.flagged || 0} flagged, {c.last.cleared || 0} cleared{c.last.stale ? ' (report was out of date, nothing changed)' : ''}</span>}
+        {c.last && <span className="muted small">Last run {relTime(c.last.at)}: {c.last.flagged || 0} flagged, {c.last.cleared || 0} cleared{c.last.stale ? ' (report was out of date, nothing changed)' : ''}{c.last.returns_raised ? ', ' + c.last.returns_raised + ' return cards' : ''}</span>}
+        {c.last && c.last.snowflake && c.last.snowflake.present && <span className="pill" style={c.last.snowflake.stale ? { background: '#FEE2E2', color: '#991B1B' } : undefined} title="Weekly Snowflake export, used as a cross-check">Snowflake as of {c.last.snowflake.as_of}{c.last.snowflake.stale ? ' (out of date)' : ''}</span>}
       </div>
       {plan && (
         <div className="wb-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
@@ -507,6 +508,10 @@ function PlanFlagCard({ s, f, set, onSaved }) {
             Report snapshot {plan.snapshot || 'unknown'}. {plan.warning ? <strong>{plan.warning} </strong> : null}
             <strong>{plan.to_flag.length}</strong> pros would get the tag and a review card, {plan.to_clear.length} tags would be cleared, {plan.already_flagged} are already flagged. <strong>Nothing is archived or detached by this.</strong>
           </div>
+          {plan.snowflake && (plan.snowflake.present
+            ? <div className="small">Snowflake export as of {plan.snowflake.as_of || 'unknown'}{plan.snowflake.stale ? ' (out of date, so it is ignored as a cross-check)' : ''}: {plan.snowflake.disagree} of the pros to flag still show active there{plan.snowflake.snowflake_only.length ? ', and ' + plan.snowflake.snowflake_only.length + ' show ended there but are still current in billing (not flagged: ' + plan.snowflake.snowflake_only.slice(0, 8).map((x) => x.org_id).join(', ') + (plan.snowflake.snowflake_only.length > 8 ? '…' : '') + ')' : ''}.</div>
+            : <div className="small muted">No Snowflake export yet: paste it into the SnowflakeTaxFeed tab to add a cross-check.</div>)}
+          {plan.return_cards && (plan.return_cards.to_raise.length > 0 || plan.return_cards.to_withdraw.length > 0) && <div className="small"><strong>{plan.return_cards.to_raise.length}</strong> archived pros with open returns would get a review card ({plan.return_cards.to_raise.map((x) => x.org_id).join(', ')}).</div>}
           {plan.to_flag.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.to_flag.map((x) => <div key={x.org_id}><span className="mono">{x.org_id}</span> {x.business_name} · tax ended {x.tax_end}</div>)}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn primary" disabled={!!busy || plan.stale} onClick={run}>{busy === 'run' ? 'Flagging…' : plan.to_flag.length ? 'Flag ' + plan.to_flag.length + ' and turn on daily' : 'Turn on daily check'}</button>
