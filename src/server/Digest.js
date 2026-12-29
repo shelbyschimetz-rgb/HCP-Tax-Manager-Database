@@ -35,7 +35,7 @@ var Digest = (function () {
     var projects = {};
     Db.list('Projects').forEach(function (p) { projects[p.project_id] = p; });
     var tasksAll = Db.list('Tasks');
-    return { today: todayIso_(), pros: pros, projects: projects, tasks: tasksAll, taskBy: Release.indexTasks(tasksAll), holdYears: Release.holdYears(), reviews: Db.list('PeerReviews') };
+    return { today: todayIso_(), pros: pros, projects: projects, tasks: tasksAll, taskBy: Release.indexTasks(tasksAll), holdYears: Release.holdYears(), waitingOnPrior: Release.priorYearWaiting(Object.keys(projects).map(function (k) { return projects[k]; })), reviews: Db.list('PeerReviews') };
   }
 
   function bizOf(ctx, t) {
@@ -48,6 +48,7 @@ var Digest = (function () {
     var rec = t.entity_type === 'PRO' ? ctx.pros[t.entity_id] : ctx.projects[t.entity_id];
     if (Release.held(t, ctx.taskBy)) return false; // waiting on the step before it
     if (ctx.holdYears.length && Release.heldByYear(t, ctx.projects[t.entity_id], ctx.holdYears)) return false; // later steps of a held tax year
+    if (Release.heldByPriorYear(t, ctx.projects[t.entity_id], ctx.waitingOnPrior)) return false; // return waits on an earlier year's return
     if (Release.notYet(t, ctx.projects[t.entity_id])) return false; // later step, not reached yet and not near its date
     if (Snooze.isSnoozed(t, ctx.today)) return false;
     return rec && !rec.archived;

@@ -613,9 +613,9 @@ export function ProjectDetail({ projectId, inDrawer }) {
         <div className="pr-banner info" data-testid="prior-year-banner" style={{ margin: '0 0 12px' }}>
           <Icon name="clock" size={14} />
           <div>
-            <b>Waiting on the earlier-year return.</b> We are still working on {waiting.blockers.map((b, i) => (
+            <b>Waiting on TY{waiting.blockers[0].tax_year}.</b> We are still working on {waiting.blockers.map((b, i) => (
               <React.Fragment key={b.project_id}>{i ? ', ' : ''}<a className="cell-link" style={{ cursor: 'pointer' }} onClick={() => openRecord('project', b.project_id)}>TY{b.tax_year} {label('FILING_TYPE', b.filing_type)}</a> ({label('PIPELINE_STATUS', b.pipeline_status)})</React.Fragment>
-            ))} for this pro. This return follows once it is done, and it won't show as idle until then.
+            ))} for this pro. This return follows once it is done. Its tasks stay here, but are off My Tasks and the daily email (except document gathering), and it won't show as idle until then.
           </div>
         </div>
       )}
