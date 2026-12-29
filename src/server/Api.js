@@ -249,10 +249,12 @@ var Boot = {
 
     var cutoff = addDays_(today, -14);
     var holdYears = Release.holdYears();
+    var waitingOnPrior = Release.priorYearWaiting(projects);
     var myTasks = tasks.filter(function (t) {
       if (t.assignee_email !== me.email) return false;
       if (Release.held(t, taskBy)) return false; // waiting on the step before it
       if (holdYears.length && Release.heldByYear(t, projBy[t.entity_id], holdYears)) return false; // later steps of a held tax year
+      if (Release.heldByPriorYear(t, projBy[t.entity_id], waitingOnPrior)) return false; // return waits on an earlier year's return
       if (Release.notYet(t, projBy[t.entity_id])) return false; // later step, project hasn't reached it and it isn't near its date
       if (Snooze.isSnoozed(t)) return false; // snoozed until its date
       if (t.status === 'DONE') return String(t.completed_at || '').slice(0, 10) >= cutoff;

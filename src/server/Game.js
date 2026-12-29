@@ -80,13 +80,14 @@ var Game = (function () {
     var allTasks = Db.list('Tasks');
     var taskBy = Release.indexTasks(allTasks);
     var holdYears = Release.holdYears();
+    var waitingOnPrior = Release.priorYearWaiting(Object.keys(projects).map(function (k) { return projects[k]; }));
     allTasks.forEach(function (t) {
       var rec = t.entity_type === 'PROJECT' ? projects[t.entity_id] : null;
       if (t.status === 'DONE' && t.completed_by && inWindow(t.completed_at)) {
         var onTime = t.due_date && localDate(t.completed_at) <= t.due_date;
         add(t.completed_by, 'tasks', onTime ? P.TASK_ON_TIME : P.TASK_DONE, onTime ? 'tasks_on_time' : null);
       }
-      if (['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED'].indexOf(t.status) >= 0 && t.due_date && t.due_date < today && people[t.assignee_email] && !(rec && rec.archived) && !Release.held(t, taskBy) && !Release.heldByYear(t, rec, holdYears) && !Release.notYet(t, rec)) {
+      if (['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED'].indexOf(t.status) >= 0 && t.due_date && t.due_date < today && people[t.assignee_email] && !(rec && rec.archived) && !Release.held(t, taskBy) && !Release.heldByYear(t, rec, holdYears) && !Release.heldByPriorYear(t, rec, waitingOnPrior) && !Release.notYet(t, rec)) {
         people[t.assignee_email].stats.overdue_open++;
       }
     });

@@ -1543,6 +1543,7 @@ test('hold a tax year: its later steps leave My Tasks, the digest and overdue co
   const dg = pick(p, 'DOC_GATHERING'), prep = pick(p, 'PREP'), prep25 = pick(other, 'PREP');
   const ext = tasks(p).find(t => /determine if extension/i.test(t.title));
   [dg, prep, prep25, ext].forEach(t => gas.ctx.Db.update('Tasks', t.task_id, { assignee_email: PREP, due_date: past }));
+  gas.ctx.Db.update('Projects', other.project_id, { pipeline_status: 'COMPLETE' }); // an open 2025 return would make 2026 wait on it (separate rule)
   const mine = () => asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
   assert.ok(mine().includes(prep.task_id), 'before: later steps show');
   const pv = gas.call('holdPreview', { years: '2026' });
@@ -1999,6 +2000,35 @@ test('returns left under archived pros get a review card; confirm archives them,
 });
 
 /* ------------------------------------------------------------------ */
+
+test('prior-year wait: later-year tasks leave My Tasks and the digest (doc gathering stays) until the earlier return is complete', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '8801', business_name: 'Years Co', assigned_advisor_email: ADV_A } });
+  const mk = (ty) => gas.call('createProject', { fields: { org_id: '8801', filing_type: 'F1040', tax_year: ty, tax_advisor_email: ADV_A, tax_preparer_email: PREP } }).project;
+  const old = mk(YR - 1), cur = mk(YR);
+  const today = gas.ctx.todayIso_();
+  const ts = (p) => gas.ctx.Db.where('Tasks', t => t.entity_id === p.project_id);
+  const dg = ts(cur).find(t => t.section === 'DOC_GATHERING' && !t.blocked_by);
+  const prep = ts(cur).find(t => t.section === 'PREP' && !t.blocked_by) || ts(cur).find(t => t.section === 'PREP');
+  gas.ctx.Db.update('Tasks', prep.task_id, { blocked_by: '', due_anchor: 'PROJECT_START', status: 'NOT_STARTED', assignee_email: PREP, due_date: today });
+  gas.ctx.Db.update('Tasks', dg.task_id, { assignee_email: PREP, due_date: today });
+  const mine = () => asUser(gas, PREP, () => gas.call('bootstrap', {})).myTasks.map(t => t.task_id);
+  const digest = () => gas.ctx.Digest.preview(PREP).text;
+  let m = mine();
+  assert.ok(m.includes(dg.task_id), 'doc gathering shows while waiting');
+  assert.ok(!m.includes(prep.task_id), 'prep is off My Tasks while the earlier year is open');
+  assert.ok(ts(cur).some(t => t.task_id === prep.task_id), 'the task is still on the project');
+  gas.ctx.Db.update('Tasks', prep.task_id, { title: 'ZZ Waiting prep task' });
+  assert.ok(!/ZZ Waiting prep task/.test(digest()), 'digest leaves it out');
+  // the older year itself waits on nothing
+  ts(old).forEach((t) => gas.ctx.Db.update('Tasks', t.task_id, { assignee_email: PREP, due_date: today }));
+  assert.ok(ts(old).some(t => mine().includes(t.task_id)), 'oldest year is unaffected');
+  ts(old).forEach((t) => gas.ctx.Db.update('Tasks', t.task_id, { assignee_email: '' })); // keep the digest short enough to list ours
+  // earlier year complete -> later year's tasks come back
+  gas.ctx.Db.update('Projects', old.project_id, { pipeline_status: 'COMPLETE' });
+  assert.ok(mine().includes(prep.task_id), 'back on My Tasks once the earlier year is complete');
+  assert.ok(/ZZ Waiting prep task/.test(digest()), 'back in the digest');
+});
 
 let failed = 0;
 for (const t of tests) {

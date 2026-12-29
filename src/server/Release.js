@@ -52,6 +52,40 @@ var Release = (function () {
     return true;
   }
 
+  var RETURN_TYPES = ['F1040_SCHC', 'F1040', 'S_CORP', 'PARTNERSHIP', 'C_CORP', 'UNKNOWN'];
+  function isReturn_(p) { return !p.filing_type || RETURN_TYPES.indexOf(p.filing_type) >= 0; }
+  function isOpenReturn_(p) { return !p.archived && p.pipeline_status !== 'COMPLETE' && isReturn_(p); }
+
+  /**
+   * A return waits on an earlier year when the same pro has an earlier-year return that is still open
+   * (not Complete, not archived; amendments, elections, formations and dissolutions don't count).
+   * Same rule as the "Waiting on TY..." banner in the app (priorYearIndex in util.js). Takes every project
+   * once and returns a function (project) => true when that project is waiting.
+   */
+  function priorYearWaiting(projects) {
+    var open = {};
+    (projects || []).forEach(function (p) {
+      if (!p || !p.org_id || !isOpenReturn_(p) || !Number(p.tax_year)) return;
+      var y = Number(p.tax_year);
+      if (!open[p.org_id] || y < open[p.org_id]) open[p.org_id] = y; // oldest open year per pro
+    });
+    return function (project) {
+      if (!project || !isOpenReturn_(project)) return false;
+      var y = Number(project.tax_year);
+      return !!(y && open[project.org_id] && open[project.org_id] < y);
+    };
+  }
+
+  /**
+   * Tasks on a return that waits on an earlier year stay out of the daily lists (My Tasks, the digest, overdue counts).
+   * They stay on the project. Document gathering and the extension decision stay on the lists, as on any other project.
+   */
+  function heldByPriorYear(t, rec, waiting) {
+    if (!t || !rec || !waiting || t.entity_type !== 'PROJECT' || OPEN_TASK.indexOf(t.status) < 0) return false;
+    if (t.section === 'DOC_GATHERING' || /determine if extension is needed/i.test(t.title || '')) return false;
+    return waiting(rec);
+  }
+
   var NEAR_DAYS = 14;
 
   /**
@@ -251,5 +285,5 @@ var Release = (function () {
     return { last: last };
   }
 
-  return { held: held, holdYears: holdYears, heldByYear: heldByYear, notYet: notYet, holdPreview: holdPreview, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
+  return { priorYearWaiting: priorYearWaiting, heldByPriorYear: heldByPriorYear, held: held, holdYears: holdYears, heldByYear: heldByYear, notYet: notYet, holdPreview: holdPreview, indexTasks: indexTasks, onClosed: onClosed, plan: plan, run: run, undo: undo, status: status, ANCHOR: ANCHOR };
 })();
