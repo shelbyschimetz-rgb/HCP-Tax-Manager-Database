@@ -1885,21 +1885,48 @@ test('possible detach: tag only from the billing feed, review card, keep/confirm
   assert.equal(b3.cancel_reviews.filter(c => c.org_id === '27').length, 0, 'waiting card withdrawn');
 });
 
-test('archiving a pro also archives its open returns unless told not to; leftover returns can be cleaned up', () => {
+test('archiving a pro always archives its open returns; leftover returns can be cleaned up', () => {
   const gas = fresh();
   ['31', '32'].forEach(o => gas.call('createPro', { fields: { org_id: o, business_name: 'Co ' + o, assigned_advisor_email: ADV_A } }));
   const a = gas.call('createProject', { fields: { org_id: '31', filing_type: 'F1040', tax_year: YR - 1 } }).project;
   const b = gas.call('createProject', { fields: { org_id: '32', filing_type: 'F1040', tax_year: YR - 1 } }).project;
   const r = gas.call('archivePro', { org_id: '31', reason: 'test' });
   assert.ok(r.pro.archived); assert.deepEqual(r.projects.map(x => x.project_id), [a.project_id]);
-  const r2 = gas.call('archivePro', { org_id: '32', reason: 'test', cascade: false });
-  assert.deepEqual(r2.projects, []);
+  gas.ctx.Pros.archive('32', 'test'); // an old-style archive that left its return behind
   const pv = gas.call('orphanReturnsPreview', {});
   assert.deepEqual(pv.returns.map(x => x.project_id), [b.project_id]);
   assert.equal(gas.call('archiveOrphanReturns', {}).archived, 1);
   assert.equal(gas.call('orphanReturnsPreview', {}).returns.length, 0);
 });
 
+
+test('archive ignores any opt-out: open returns always go, completed ones stay, all restorable', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '61', business_name: 'Co 61', assigned_advisor_email: ADV_A } });
+  const open = gas.call('createProject', { fields: { org_id: '61', filing_type: 'F1040', tax_year: YR - 1 } }).project;
+  const done = gas.call('createProject', { fields: { org_id: '61', filing_type: 'F1040', tax_year: YR - 2 } }).project;
+  gas.ctx.Projects.update(done.project_id, { pipeline_status: 'COMPLETE' }, done.version);
+  const r = gas.call('archivePro', { org_id: '61', reason: 'x', cascade: false });
+  assert.deepEqual(r.projects.map(x => x.project_id), [open.project_id]);
+  assert.ok(!gas.ctx.Db.get('Projects', done.project_id).archived, 'completed return stays');
+  gas.call('restoreProject', { project_id: open.project_id });
+  assert.ok(!gas.ctx.Db.get('Projects', open.project_id).archived, 'restorable');
+});
+
+test('setting Lifecycle to Detach archives the pro and its open returns together; completed stay', () => {
+  const gas = fresh();
+  gas.call('createPro', { fields: { org_id: '62', business_name: 'Co 62', assigned_advisor_email: ADV_A } });
+  const open = gas.call('createProject', { fields: { org_id: '62', filing_type: 'F1040', tax_year: YR - 1 } }).project;
+  const done = gas.call('createProject', { fields: { org_id: '62', filing_type: 'F1040', tax_year: YR - 2 } }).project;
+  gas.ctx.Projects.update(done.project_id, { pipeline_status: 'COMPLETE' }, done.version);
+  const pro = gas.ctx.Db.get('Pros', '62');
+  const r = gas.call('updatePro', { org_id: '62', row_version: pro.row_version, patch: { lifecycle_status: 'DETACH' } });
+  assert.equal(r.pro.lifecycle_status, 'DETACH');
+  assert.ok(r.pro.archived, 'pro archived');
+  assert.deepEqual(r.projects.map(x => x.project_id), [open.project_id]);
+  assert.ok(gas.ctx.Db.get('Projects', open.project_id).archived);
+  assert.ok(!gas.ctx.Db.get('Projects', done.project_id).archived);
+});
 
 test('snowflake tab: created by setup, cross-check note on the card, stale warning, never flags on its own', () => {
   const gas = fresh();
@@ -1943,7 +1970,7 @@ test('returns left under archived pros get a review card; confirm archives them,
   ['51', '52', '53'].forEach(o => gas.call('createPro', { fields: { org_id: o, business_name: 'Co ' + o, assigned_advisor_email: ADV_A } }));
   const mk = (o, y) => gas.call('createProject', { fields: { org_id: o, filing_type: 'F1040', tax_year: y } }).project;
   const a1 = mk('51', YR - 1), a2 = mk('51', YR - 2), p52 = mk('52', YR - 1), c = mk('53', YR - 1);
-  ['51', '52'].forEach(o => gas.call('archivePro', { org_id: o, reason: 'hand archived', cascade: false }));
+  ['51', '52'].forEach(o => gas.ctx.Pros.archive(o, 'hand archived'));
   const iso = (d) => d.toISOString().slice(0, 10);
   const bid = gas.addSpreadsheet('Billing', [{ name: 'Tax - Data Feed', data: [['Organization ID', 'Plan Name', 'Plan Type', 'Plan Start Date', 'Plan End Date', 'Status'], [53, 'Tax', 'x', '2025-01-01', iso(new Date()), 'Current']] }]);
   gas.call('saveSettings', { settings: { billing_sheet_id: bid } });

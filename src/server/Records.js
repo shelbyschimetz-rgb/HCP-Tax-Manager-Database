@@ -99,6 +99,15 @@ var Pros = {
         tasks = tasks.concat(r.tasks, oldWho !== newWho ? Tasks.reassignRole('PROJECT', p.project_id, ['ES'], oldWho, newWho) : []);
       });
     }
+    // Detach always takes the pro's open returns with it: the pro and its open returns are archived together.
+    if (clean.lifecycle_status === 'DETACH' && before.lifecycle_status !== 'DETACH') {
+      var reason = 'Detached (set in Tax Manager)';
+      if (!next.archived) next = Pros.archive(orgId, reason);
+      Db.where('Projects', function (x) { return x.org_id === orgId && !x.archived && x.pipeline_status !== 'COMPLETE'; })
+        .forEach(function (x) { projects.push(Projects.archive(x.project_id, reason)); });
+      PlanFlags.clearOrg_(orgId, 'Pro detached');
+      next = Db.get('Pros', orgId);
+    }
     return { pro: next, tasks: tasks, projects: projects };
   },
 

@@ -574,9 +574,9 @@ export async function createProject(fields) {
   return res.project;
 }
 
-export async function archiveRecord(kind, rec, reason, cascade = true) {
+export async function archiveRecord(kind, rec, reason) {
   if (kind === 'pro') {
-    const res = await mutate({ label: 'archive', what: rec.business_name, action: 'archivePro', payload: { org_id: rec.org_id, reason, cascade } });
+    const res = await mutate({ label: 'archive', what: rec.business_name, action: 'archivePro', payload: { org_id: rec.org_id, reason } });
     mergePro(res.pro);
     (res.projects || []).forEach(mergeProject);
   } else {

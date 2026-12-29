@@ -62,11 +62,9 @@ var API_ACTIONS = {
   // Archiving a pro also archives its open (not Complete) returns unless the caller opts out; Complete returns stay.
   archivePro: M(function (p) {
     var pro = Pros.archive(p.org_id, p.reason);
-    var returns = [];
-    if (p.cascade !== false) {
-      Db.where('Projects', function (x) { return x.org_id === p.org_id && !x.archived && x.pipeline_status !== 'COMPLETE'; })
-        .forEach(function (x) { returns.push(Projects.archive(x.project_id, p.reason)); });
-    }
+    var returns = []; // archiving a pro always archives its open returns (completed ones stay)
+    Db.where('Projects', function (x) { return x.org_id === p.org_id && !x.archived && x.pipeline_status !== 'COMPLETE'; })
+      .forEach(function (x) { returns.push(Projects.archive(x.project_id, p.reason)); });
     PlanFlags.clearOrg_(p.org_id, 'Pro archived');
     return { pro: pro, projects: returns };
   }),
