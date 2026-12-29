@@ -24,6 +24,7 @@ var PlanFlags = {
     return {
       sheet_id: getProp_(PROP.BILLING_SHEET_ID, DEFAULTS.BILLING_SHEET_ID),
       enabled: getProp_(PROP.PLAN_FLAG_ENABLED) === 'true',
+      return_cards: getProp_(PROP.RETURN_CARDS_ENABLED) === 'true', // opt-in: cards for open returns under archived pros
     };
   },
 
@@ -117,8 +118,8 @@ var PlanFlags = {
   snowNote_: function (snow, orgId) {
     if (!snow.present) return '';
     var s = snow.by[orgId];
-    if (!s) return 'Snowflake has no tax plan on record for this pro.';
-    if (s.active) return 'Snowflake shows the tax plan still active.';
+    if (!s) return 'Snowflake: no tax plan on record for this pro.';
+    if (s.active) return 'Snowflake shows the tax plan still active, so billing and Snowflake disagree.';
     return 'Snowflake agrees: tax plan ended' + (s.ended ? ' ' + s.ended : '') + (s.type ? ' (' + s.type + (s.by ? ', canceled by ' + s.by : '') + ')' : '') + '.';
   },
 
@@ -135,16 +136,18 @@ var PlanFlags = {
     return out;
   },
 
+  /** The card's facts, one per line: what ended and when, accounting, Snowflake, Salesforce, how fresh the data is. */
   detail_: function (taxEnd, acct, caseRow, snapshot, snowNote) {
-    var s = 'Tax plan ended ' + taxEnd + '. ';
-    s += !acct || !acct.rows ? 'No accounting plan on record.' : acct.current ? 'Accounting is still active.' : 'Accounting ended ' + (acct.lastEnd || '(date unknown)') + '.';
+    var lines = ['Tax plan ended ' + taxEnd + '.'];
+    lines.push(!acct || !acct.rows ? 'Accounting: no accounting plan on record.' : acct.current ? 'Accounting: is still active.' : 'Accounting: ended ' + (acct.lastEnd || '(date unknown)') + '.');
+    if (snowNote) lines.push(snowNote);
     if (caseRow && caseRow.lastSaved > 0 && taxEnd && caseRow.lastSaved < Date.parse(taxEnd + 'T23:59:59Z')) {
-      s += ' A Salesforce retention case was saved before the plan ended.';
+      lines.push('Salesforce: a retention case was saved before the plan ended.');
     }
-    if (snapshot) s += ' (Billing data as of ' + snapshot + '.)';
-    if (snowNote) s += ' ' + snowNote;
-    return s;
+    if (snapshot) lines.push('Billing data as of ' + snapshot + '.');
+    return lines.join('\n');
   },
+
 
   /** Active pros whose tax plan has no Current row in the billing feed. */
   candidates_: function (feed, snow) {
@@ -167,7 +170,7 @@ var PlanFlags = {
     var snow = PlanFlags.readSnow_();
     var res = { snapshot: feed.snapshot, stale: false, warning: '', to_flag: [], to_clear: [], already_flagged: 0, decided: 0, returns_open: 0,
       snowflake: { present: snow.present, rows: snow.rows, as_of: snow.as_of, stale: snow.stale, warning: snow.warning, disagree: 0, snowflake_only: [] },
-      return_cards: PlanFlags.returnCards_() };
+      return_cards: PlanFlags.returnCards_(), return_cards_enabled: PlanFlags.config().return_cards };
     if (!feed.snapshot || PlanFlags.daysBetween_(feed.snapshot, todayIso_()) > PlanFlags.STALE_DAYS) {
       res.stale = true;
       res.warning = 'The billing feed looks stale (newest active plan date: ' + (feed.snapshot || 'none') + '). Nothing will be flagged or cleared until it refreshes.';
@@ -233,7 +236,7 @@ var PlanFlags = {
     var p = PlanFlags.plan();
     var result = { at: nowIso_(), snapshot: p.snapshot, stale: p.stale, flagged: 0, cleared: 0, already_flagged: p.already_flagged, warning: p.warning,
       returns_raised: 0, returns_withdrawn: 0, snowflake: { as_of: p.snowflake.as_of, stale: p.snowflake.stale, present: p.snowflake.present, disagree: p.snowflake.disagree } };
-    PlanFlags.raiseReturnCards_(p.return_cards, result);
+    if (PlanFlags.config().return_cards) PlanFlags.raiseReturnCards_(p.return_cards, result);
     if (p.stale) { setProp_(PROP.LAST_PLAN_FLAG, JSON.stringify(result)); return result; }
     var CHUNK = 10, t0 = Date.now();
     for (var i = 0; i < p.to_flag.length; i += CHUNK) {

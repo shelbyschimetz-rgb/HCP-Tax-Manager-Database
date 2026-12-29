@@ -431,7 +431,7 @@ var Boot = {
       plan_flag: (function () {
         var c = PlanFlags.config();
         var last = getProp_(PROP.LAST_PLAN_FLAG);
-        return { sheet_id: c.sheet_id, enabled: c.enabled, last: last ? JSON.parse(last) : null };
+        return { sheet_id: c.sheet_id, enabled: c.enabled, return_cards: c.return_cards, last: last ? JSON.parse(last) : null };
       })(),
       url: Boot.url(),
     };
@@ -468,6 +468,7 @@ var Boot = {
       if (bid) { SpreadsheetApp.openById(bid); setProp_(PROP.BILLING_SHEET_ID, bid); } // fails loudly if not accessible
     }
     if ('plan_flag_enabled' in s) setProp_(PROP.PLAN_FLAG_ENABLED, s.plan_flag_enabled ? 'true' : 'false');
+    if ('return_cards_enabled' in s) setProp_(PROP.RETURN_CARDS_ENABLED, s.return_cards_enabled ? 'true' : 'false');
     if ('daily_hold_years' in s) {
       var yrs = String(s.daily_hold_years || '').split(/[,\s]+/).filter(Boolean);
       if (yrs.some(function (y) { return !/^\d{4}$/.test(y); })) throw new AppError('Tax years look like 2026, separated by commas.', 'VALIDATION');
