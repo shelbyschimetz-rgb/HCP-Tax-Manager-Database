@@ -640,12 +640,24 @@ export function Inbox() {
                   <br /><strong>Confirming archives the {openReturns} open return{openReturns === 1 ? '' : 's'} and marks the pro Detach.</strong> Completed returns stay. It can always be restored from the Archive page.
                 </div>
               )}
-              {plan && !ret && (
-                <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
-                  Billing shows this pro no longer has an active tax plan. {r.detail} There may be no Salesforce tax case (losing Accounting ends Tax, and that retention case lives on Accounting). Check Salesforce and the pro before you decide.
-                  <br /><strong>Confirming marks the pro Detach and archives the pro and their {openReturns} open return{openReturns === 1 ? '' : 's'}.</strong> Completed returns stay. It can always be restored from the Archive page.
-                </div>
-              )}
+              {plan && !ret && (() => {
+                const facts = String(r.detail || '').split('\n').filter(Boolean);
+                const open = projects.filter((p) => p.org_id === r.org_id && !p.archived && p.pipeline_status !== 'COMPLETE').sort((x, y) => String(x.tax_year).localeCompare(String(y.tax_year)));
+                const cy = String(new Date().getFullYear());
+                return (
+                  <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
+                    <div><strong>Why you're seeing this:</strong> the billing report shows this pro no longer has an active tax plan. There may be no Salesforce tax case, because losing Accounting ends Tax and that retention case lives on Accounting.</div>
+                    <ul style={{ margin: '6px 0 6px 18px', padding: 0 }}>
+                      {facts.map((f, i) => <li key={i}>{f}</li>)}
+                      {pro && <li>Tax Manager status: {label('LIFECYCLE_STATUS', pro.lifecycle_status) || pro.lifecycle_status}.</li>}
+                      <li>{open.length
+                        ? 'Open returns: ' + open.map((p) => 'TY' + p.tax_year + ' (' + label('PIPELINE_STATUS', p.pipeline_status) + ')').join(', ') + (open.every((p) => String(p.tax_year) >= cy) ? '. Only current-year returns are open, and none are past document gathering.' : '.')
+                        : 'No open returns.'}</li>
+                    </ul>
+                    <strong>Confirm if they have really stopped paying for tax:</strong> the pro is marked Detach and archived, along with their {openReturns} open return{openReturns === 1 ? '' : 's'}. Completed returns stay, and everything can be restored from the Archive page. <strong>Keep</strong> if they are still a customer: nothing changes and this card does not come back for the same end date.
+                  </div>
+                );
+              })()}
               {!plan && <div className="small" style={{ marginTop: 8, maxWidth: 680 }}>
                 The Salesforce case for this pro is <strong>closed as canceled</strong>. Before you confirm:
                 <ol style={{ margin: '4px 0 6px 18px', padding: 0 }}>

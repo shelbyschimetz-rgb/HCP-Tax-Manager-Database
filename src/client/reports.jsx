@@ -409,6 +409,9 @@ function ChurnCard({ s, f, set, onSaved }) {
       <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 10px' }}>
         <input type="checkbox" checked={c.tbc !== false} onChange={(e) => setTbc(e.target.checked)} /> Send an information notice for pros marked <strong>To Be Churned</strong>
       </label>
+      <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 10px' }}>
+        <input type="checkbox" checked={!!c.return_cards} onChange={(e) => setReturnCards(e.target.checked)} /> Also send a review card for <strong>open returns left under archived pros</strong> (off by default)
+      </label>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className={'pill ' + (c.enabled ? 'pp-COMPLETE' : '')}>{c.enabled ? 'On: runs daily' : 'Off'}</span>
         <button className="btn" disabled={!!busy} onClick={preview}><Icon name="search" size={13} /> {busy === 'preview' ? 'Checking…' : 'Preview'}</button>
@@ -476,6 +479,9 @@ function PlanFlagCard({ s, f, set, onSaved }) {
     try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { plan_flag_enabled: false } } })); toast('success', 'Daily possible-detach check turned off'); } catch (e) { /* toast */ }
     setBusy('');
   }
+  async function setReturnCards(on) {
+    try { onSaved(await mutate({ label: 'settings', what: 'settings', action: 'saveSettings', payload: { settings: { return_cards_enabled: on } } })); } catch (e) { /* toast */ }
+  }
   async function previewOrphans() {
     setBusy('orph');
     try { setOrph(await api('orphanReturnsPreview', {})); } catch (e) { toast('error', e.message); }
@@ -511,7 +517,7 @@ function PlanFlagCard({ s, f, set, onSaved }) {
           {plan.snowflake && (plan.snowflake.present
             ? <div className="small">Snowflake export as of {plan.snowflake.as_of || 'unknown'}{plan.snowflake.stale ? ' (out of date, so it is ignored as a cross-check)' : ''}: {plan.snowflake.disagree} of the pros to flag still show active there{plan.snowflake.snowflake_only.length ? ', and ' + plan.snowflake.snowflake_only.length + ' show ended there but are still current in billing (not flagged: ' + plan.snowflake.snowflake_only.slice(0, 8).map((x) => x.org_id).join(', ') + (plan.snowflake.snowflake_only.length > 8 ? '…' : '') + ')' : ''}.</div>
             : <div className="small muted">No Snowflake export yet: paste it into the SnowflakeTaxFeed tab to add a cross-check.</div>)}
-          {plan.return_cards && (plan.return_cards.to_raise.length > 0 || plan.return_cards.to_withdraw.length > 0) && <div className="small"><strong>{plan.return_cards.to_raise.length}</strong> archived pros with open returns would get a review card ({plan.return_cards.to_raise.map((x) => x.org_id).join(', ')}).</div>}
+          {plan.return_cards && plan.return_cards.to_raise.length > 0 && <div className="small muted">{plan.return_cards.to_raise.length} archived pros still have open returns ({plan.return_cards_enabled ? 'cards will be raised for them' : 'no cards, because that option is off'}).</div>}
           {plan.to_flag.length > 0 && <div className="small" style={{ maxHeight: 160, overflow: 'auto' }}>{plan.to_flag.map((x) => <div key={x.org_id}><span className="mono">{x.org_id}</span> {x.business_name} · tax ended {x.tax_end}</div>)}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn primary" disabled={!!busy || plan.stale} onClick={run}>{busy === 'run' ? 'Flagging…' : plan.to_flag.length ? 'Flag ' + plan.to_flag.length + ' and turn on daily' : 'Turn on daily check'}</button>

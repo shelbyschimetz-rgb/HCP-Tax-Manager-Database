@@ -1839,8 +1839,8 @@ test('possible detach: tag only from the billing feed, review card, keep/confirm
   const pv = gas.call('planFlagPreview', {});
   assert.equal(pv.stale, false);
   assert.deepEqual(pv.to_flag.map(c => c.org_id).sort(), ['21', '22']);
-  assert.match(pv.to_flag.find(c => c.org_id === '21').detail, /Accounting ended/);
-  assert.match(pv.to_flag.find(c => c.org_id === '22').detail, /Accounting is still active/);
+  assert.match(pv.to_flag.find(c => c.org_id === '21').detail, /Accounting: ended/);
+  assert.match(pv.to_flag.find(c => c.org_id === '22').detail, /Accounting: is still active/);
   assert.ok(gas.call('bootstrap', {}).pros.every(p => !p.possible_detach), 'preview writes nothing');
   assert.equal(gas.call('bootstrap', {}).cancel_reviews.length, 0);
   const r = gas.call('planFlagRun', {});
@@ -1951,6 +1951,10 @@ test('returns left under archived pros get a review card; confirm archives them,
   assert.deepEqual(pv.return_cards.to_raise.map(x => x.org_id).sort(), ['51', '52']);
   assert.match(pv.return_cards.to_raise.find(x => x.org_id === '51').detail, /2 open returns/);
   assert.equal(gas.call('bootstrap', {}).cancel_reviews.length, 0, 'preview writes nothing');
+  assert.equal(pv.return_cards_enabled, false, 'opt-in: off by default');
+  assert.equal(gas.call('planFlagRun', {}).returns_raised, 0, 'off by default: no return cards');
+  assert.equal(gas.call('bootstrap', {}).cancel_reviews.filter(x => x.source === 'RETURNS').length, 0);
+  gas.call('saveSettings', { settings: { return_cards_enabled: true } });
   const r = gas.call('planFlagRun', {});
   assert.equal(r.returns_raised, 2);
   assert.equal(gas.call('planFlagRun', {}).returns_raised, 0, 'not raised twice');
