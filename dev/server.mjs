@@ -82,7 +82,9 @@ function page(user) {
   const b64 = Buffer.from(JSON.stringify(boot), 'utf8').toString('base64');
   return html
     .replace('"__TM_BOOT__"', () => '"' + b64 + '"')
-    .replace('<div id="root"></div>', `<div id="root"></div><script>window.__DEV_USER__ = ${JSON.stringify(user)};</script>`);
+    // The root div now holds a "Loading…" placeholder, so match only its opening tag. (Matching the empty
+    // `<div id="root"></div>` silently stopped working, leaving every ?as= page calling the API as the default user.)
+    .replace('<div id="root">', () => `<script>window.__DEV_USER__ = ${JSON.stringify(user)};</script><div id="root">`);
 }
 
 const server = http.createServer((req, res) => {
