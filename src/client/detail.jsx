@@ -94,14 +94,12 @@ export function ProDetail({ orgId, inDrawer }) {
   }
   async function archive() {
     const open = projects.filter((x) => !x.archived && x.pipeline_status !== 'COMPLETE').length;
-    const state = { checked: true };
-    const reason = await askText('Archive ' + p.business_name + '?', {
-      message: 'Archived pros leave active lists and advisor load counts. You can restore from Archive.' + (open ? ' This pro has ' + open + ' open return' + (open === 1 ? '' : 's') + '. Completed returns always stay.' : ''),
-      placeholder: 'Reason (e.g. churned, duplicate org)', ok: 'Archive', required: true,
-      checkLabel: open ? 'Also archive the ' + open + ' open return' + (open === 1 ? '' : 's') : undefined, state,
+    const reason = await askText('Archive ' + p.business_name + (open ? ' and ' + open + ' open return' + (open === 1 ? '' : 's') : '') + '?', {
+      message: 'Archived pros leave active lists and advisor load counts.' + (open ? ' Archiving also archives their ' + open + ' open return' + (open === 1 ? '' : 's') + '. If a return still needs finishing, finish it first.' : '') + ' Completed returns always stay. You can restore from Archive.',
+      placeholder: 'Reason (e.g. churned, duplicate org)', ok: open ? 'Archive pro and returns' : 'Archive', required: true,
     });
     if (!reason) return;
-    try { await archiveRecord('pro', p, reason, open ? state.checked : true); toast('success', 'Archived ' + p.business_name); } catch (e) { /* handled */ }
+    try { await archiveRecord('pro', p, reason); toast('success', 'Archived ' + p.business_name); } catch (e) { /* handled */ }
   }
 
   const tabs = [
@@ -186,7 +184,18 @@ function useProjectsFor(orgId) {
 }
 
 function ProOverview({ pro }) {
-  const save = (field, what) => (v) => updatePro(pro, { [field]: v }, what || field.replace(/_/g, ' ')).catch(() => {});
+  const allProjects = useStore((s) => s.projects);
+  const save = (field, what) => async (v) => {
+    if (field === 'lifecycle_status' && v === 'DETACH' && pro.lifecycle_status !== 'DETACH') {
+      const open = (allProjects || []).filter((x) => x.org_id === pro.org_id && !x.archived && x.pipeline_status !== 'COMPLETE');
+      const ok = await confirmDialog('Detach ' + pro.business_name + '?', {
+        message: 'Detach archives the pro' + (open.length ? ' and its ' + open.length + ' open return' + (open.length === 1 ? '' : 's') + ': ' + open.map((x) => 'TY' + x.tax_year + ' (' + label('PIPELINE_STATUS', x.pipeline_status) + ')').join(', ') + '. If a return still needs finishing, finish it first' : '') + '. Completed returns stay. You can restore from the Archive page.',
+        ok: open.length ? 'Detach, archive pro and returns' : 'Detach and archive', danger: true,
+      });
+      if (!ok) return;
+    }
+    return updatePro(pro, { [field]: v }, what || field.replace(/_/g, ' ')).catch(() => {});
+  };
   const E = (field, opts = {}) => <InlineEdit value={pro[field]} onSave={save(field, opts.what)} {...opts} />;
   return (
     <>
